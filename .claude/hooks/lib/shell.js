@@ -1,0 +1,91 @@
+'use strict';
+// Minimal shell-command splitter for Bash and PowerShell command strings.
+// It is deliberately conservative: when in doubt it produces extra segments, so rules see more.
+
+const MAX_DEPTH = 3;
+
+/** Split a command line into segments (arrays of tokens) on ; & | && || newlines ( ) $( ` */
+function splitSegments(cmd) {
+  const segments = [];
+  let cur = [];
+  let tok = '';
+  let has = false;
+  const endTok = () => {
+    if (has) cur.push(tok);
+    tok = '';
+    has = false;
+  };
+  const endSeg = () => {
+    endTok();
+    if (cur.length) segments.push(cur);
+    cur = [];
+  };
+
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i];
+    if (c === "'") {
+      const j = cmd.indexOf("'", i + 1);
+      const end = j < 0 ? cmd.length : j;
+      tok += cmd.slice(i + 1, end);
+      has = true;
+      i = end;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (j < cmd.length && cmd[j] !== '"') {
+        if (cmd[j] === '\\' && j + 1 < cmd.length && '"\\$`'.includes(cmd[j + 1])) {
+          tok += cmd[j + 1];
+          j += 2;
+        } else {
+          tok += cmd[j++];
+        }
+      }
+      has = true;
+      i = j;
+    } else if (c === '\\' && cmd[i + 1] === '\n') {
+      i++; // line continuation
+    } else if (c === ' ' || c === '\t' || c === '\r') {
+      endTok();
+    } else if ('\n;&|()`'.includes(c)) {
+      endSeg();
+    } else if (c === '$' && cmd[i + 1] === '(') {
+      endSeg();
+      i++;
+    } else if (c === '>' || c === '<') {
+      endTok();
+      let op = c;
+      while (cmd[i + 1] === '>' || cmd[i + 1] === '&') op += cmd[++i];
+      cur.push(op);
+    } else {
+      tok += c;
+      has = true;
+    }
+  }
+  endSeg();
+  return segments;
+}
+
+/**
+ * All segments of a command, including commands nested in quoted strings
+ * (e.g. bash -c "git push", powershell -Command "...").
+ */
+function allSegments(cmd, depth = 0) {
+  const out = [];
+  for (const seg of splitSegments(String(cmd || ''))) {
+    out.push(seg);
+    if (depth >= MAX_DEPTH) continue;
+    for (const t of seg) {
+      if (/\s/.test(t)) out.push(...allSegments(t, depth + 1));
+    }
+  }
+  return out;
+}
+
+function baseName(token) {
+  return String(token).replace(/^.*[\\/]/, '').toLowerCase();
+}
+
+function isRedirect(token) {
+  return /^[<>][<>&]*$/.test(token);
+}
+
+module.exports = { splitSegments, allSegments, baseName, isRedirect };
