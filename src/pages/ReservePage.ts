@@ -7,7 +7,7 @@ export class ReservePage extends BasePage {
 
   constructor(page: Page) {
     super(page);
-    this.heading = page.locator('.container h3');
+    this.heading = page.locator('h3');
     this.flightRows = page.locator('table.table tbody tr');
   }
 
@@ -20,7 +20,5 @@ export class ReservePage extends BasePage {
   async chooseFlight(flightNumber: string): Promise<void> {
     await this.flightRow(flightNumber).locator('input[type="submit"]').click();
     await this.page.waitForURL('**/purchase.php');
-    await this.waitForPageLoad();
-    await this.pace();
   }
 }

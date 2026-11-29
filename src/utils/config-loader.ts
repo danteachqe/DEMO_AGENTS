@@ -3,35 +3,34 @@ import * as dotenv from 'dotenv';
 
 dotenv.config({ path: path.resolve(__dirname, '../../config/.env') });
 
-const DEFAULT_BASE_URL = 'https://blazedemo.com';
-const DEFAULT_TIMEOUT = 60000;
-const DEFAULT_STEP_DELAY = 1000;
+const DEFAULTS = {
+  baseUrl: 'https://blazedemo.com',
+  timeout: 60000,
+  stepDelay: 0,
+} as const;
 
 function readString(name: string, fallback: string): string {
   const raw = process.env[name];
-  if (raw === undefined || raw.trim() === '') {
-    return fallback;
-  }
-  return raw.trim();
+  return raw !== undefined && raw.trim() !== '' ? raw.trim() : fallback;
 }
 
-function readNumber(name: string, fallback: number, isValid: (value: number) => boolean): number {
+function readNumber(name: string, fallback: number, isValid: (n: number) => boolean): number {
   const raw = process.env[name];
   if (raw === undefined || raw.trim() === '') {
     return fallback;
   }
-  const value = Number(raw.trim());
-  return Number.isFinite(value) && isValid(value) ? value : fallback;
+  const parsed = Number(raw.trim());
+  return Number.isFinite(parsed) && isValid(parsed) ? parsed : fallback;
 }
 
 export interface FrameworkConfig {
-  baseUrl: string;
-  timeout: number;
-  stepDelay: number;
+  readonly baseUrl: string;
+  readonly timeout: number;
+  readonly stepDelay: number;
 }
 
-export const config: FrameworkConfig = {
-  baseUrl: readString('BASE_URL', DEFAULT_BASE_URL),
-  timeout: readNumber('TIMEOUT', DEFAULT_TIMEOUT, (v) => v > 0),
-  stepDelay: readNumber('STEP_DELAY', DEFAULT_STEP_DELAY, (v) => v >= 0),
-};
+export const config: FrameworkConfig = Object.freeze({
+  baseUrl: readString('BASE_URL', DEFAULTS.baseUrl),
+  timeout: readNumber('TIMEOUT', DEFAULTS.timeout, (n) => n > 0),
+  stepDelay: readNumber('STEP_DELAY', DEFAULTS.stepDelay, (n) => n >= 0),
+});

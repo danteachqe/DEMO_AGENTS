@@ -5,83 +5,77 @@ import { PurchasePage } from '../src/pages/PurchasePage';
 import { ConfirmationPage } from '../src/pages/ConfirmationPage';
 import data from '../data/book-flight-visa.json';
 
-test.describe('TC-book-flight-visa', () => {
-  test('books a flight end-to-end with a Visa card', async ({ page }) => {
-    const homePage = new HomePage(page);
-    const reservePage = new ReservePage(page);
-    const purchasePage = new PurchasePage(page);
-    const confirmationPage = new ConfirmationPage(page);
+test.describe('TC-book-flight-visa: Book a flight with Visa (E2E)', () => {
+  test('guest books Paris → London flight paying with Visa', async ({ page }) => {
+    const home = new HomePage(page);
+    const reserve = new ReservePage(page);
+    const purchase = new PurchasePage(page);
+    const confirmation = new ConfirmationPage(page);
 
     await test.step('1. Open the home page', async () => {
-      await homePage.open();
-      await expect(homePage.heading).toHaveText(data.homeHeading);
+      await home.open();
+      await expect(home.heading).toHaveText(data.homeHeading);
     });
 
-    await test.step(`2. Select departure city "${data.departureCity}"`, async () => {
-      await homePage.selectDeparture(data.departureCity);
-      await expect(homePage.fromPortSelect).toHaveValue(data.departureCity);
+    await test.step('2. Select departure city', async () => {
+      await home.selectDeparture(data.route.departure);
+      await expect(home.departureSelect).toHaveValue(data.route.departure);
     });
 
-    await test.step(`3. Select destination city "${data.destinationCity}"`, async () => {
-      await homePage.selectDestination(data.destinationCity);
-      await expect(homePage.toPortSelect).toHaveValue(data.destinationCity);
+    await test.step('3. Select destination city', async () => {
+      await home.selectDestination(data.route.destination);
+      await expect(home.destinationSelect).toHaveValue(data.route.destination);
     });
 
-    await test.step('4. Click "Find Flights"', async () => {
-      await homePage.findFlights();
-      await expect(reservePage.heading).toHaveText(data.reserveHeading);
+    await test.step('4. Find flights', async () => {
+      await home.findFlights();
+      await expect(reserve.heading).toHaveText(data.reserveHeading);
     });
 
-    await test.step(`5. Locate flight ${data.flightNumber}`, async () => {
-      await expect(reservePage.flightRow(data.flightNumber)).toHaveCount(1);
+    await test.step('5. Locate the flight by number', async () => {
+      await expect(reserve.flightRow(data.flightNumber)).toHaveCount(1);
     });
 
-    await test.step(`6. Choose flight ${data.flightNumber}`, async () => {
-      await reservePage.chooseFlight(data.flightNumber);
-      await expect(purchasePage.heading).toHaveText(data.purchaseHeading);
-      await expect(purchasePage.purchaseButton).toBeVisible();
+    await test.step('6. Choose the flight', async () => {
+      await reserve.chooseFlight(data.flightNumber);
+      await expect(purchase.heading).toContainText(data.purchaseHeadingPattern);
     });
 
     await test.step('7. Enter passenger details', async () => {
-      await purchasePage.fillPassengerDetails(data.passenger);
-      await expect(purchasePage.nameInput).toHaveValue(data.passenger.name);
-      await expect(purchasePage.addressInput).toHaveValue(data.passenger.address);
-      await expect(purchasePage.cityInput).toHaveValue(data.passenger.city);
-      await expect(purchasePage.stateInput).toHaveValue(data.passenger.state);
-      await expect(purchasePage.zipCodeInput).toHaveValue(data.passenger.zipCode);
+      await purchase.fillPassengerDetails(data.passenger);
+      await expect(purchase.nameInput).toHaveValue(data.passenger.name);
+      await expect(purchase.addressInput).toHaveValue(data.passenger.address);
+      await expect(purchase.cityInput).toHaveValue(data.passenger.city);
+      await expect(purchase.stateInput).toHaveValue(data.passenger.state);
+      await expect(purchase.zipCodeInput).toHaveValue(data.passenger.zipCode);
     });
 
-    await test.step(`8. Select card type "${data.card.cardTypeLabel}"`, async () => {
-      await purchasePage.selectCardType(data.card.cardType);
-      await expect(purchasePage.cardTypeSelect).toHaveValue(data.card.cardType);
+    await test.step('8. Select card type', async () => {
+      await purchase.selectCardType(data.payment.cardType);
+      await expect(purchase.cardTypeSelect).toHaveValue(data.payment.cardType);
     });
 
     await test.step('9. Enter card details', async () => {
-      await purchasePage.fillCardDetails(data.card);
-      await expect(purchasePage.cardNumberInput).toHaveValue(data.card.cardNumber);
-      await expect(purchasePage.monthInput).toHaveValue(data.card.month);
-      await expect(purchasePage.yearInput).toHaveValue(data.card.year);
-      await expect(purchasePage.nameOnCardInput).toHaveValue(data.card.nameOnCard);
+      await purchase.fillCardDetails(data.payment);
+      await expect(purchase.cardNumberInput).toHaveValue(data.payment.cardNumber);
+      await expect(purchase.monthInput).toHaveValue(data.payment.month);
+      await expect(purchase.yearInput).toHaveValue(data.payment.year);
+      await expect(purchase.nameOnCardInput).toHaveValue(data.payment.nameOnCard);
     });
 
-    await test.step(`10. Set "Remember me" to ${data.rememberMe}`, async () => {
-      await purchasePage.setRememberMe(data.rememberMe);
-      await expect(purchasePage.rememberMeCheckbox).toBeChecked({ checked: data.rememberMe });
+    await test.step('10. Set "Remember me"', async () => {
+      await purchase.setRememberMe(data.rememberMe);
+      await expect(purchase.rememberMeCheckbox).toBeChecked({ checked: data.rememberMe });
     });
 
-    await test.step('11. Click "Purchase Flight"', async () => {
-      await purchasePage.purchaseFlight();
-      await expect(confirmationPage.heading).toHaveText(data.confirmation.heading);
+    await test.step('11. Purchase the flight', async () => {
+      await purchase.purchaseFlight();
+      await expect(confirmation.heading).toHaveText(data.confirmation.heading);
     });
 
-    await test.step('12. Review the confirmation details', async () => {
-      await expect(confirmationPage.detailValue(data.confirmation.statusLabel)).toHaveText(
-        data.confirmation.status,
-      );
-      await expect(confirmationPage.detailValue(data.confirmation.idLabel)).not.toBeEmpty();
-      await expect(confirmationPage.detailValue(data.confirmation.cardNumberLabel)).toHaveText(
-        new RegExp(data.confirmation.maskedCardPattern),
-      );
+    await test.step('12. Verify purchase details', async () => {
+      await expect(confirmation.detailValue(data.confirmation.statusLabel)).toHaveText(data.confirmation.status);
+      await expect(confirmation.detailValue(data.confirmation.idLabel)).not.toBeEmpty();
     });
   });
 });

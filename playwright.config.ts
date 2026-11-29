@@ -10,6 +10,9 @@ export default defineConfig({
   use: {
     baseURL: config.baseUrl,
     trace: 'retain-on-failure',
+    launchOptions: {
+      slowMo: config.stepDelay,
+    },
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

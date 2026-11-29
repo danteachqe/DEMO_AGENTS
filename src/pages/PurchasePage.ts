@@ -9,7 +9,7 @@ export interface PassengerDetails {
   zipCode: string;
 }
 
-export interface CardDetails {
+export interface PaymentDetails {
   cardType: string;
   cardNumber: string;
   month: string;
@@ -34,7 +34,7 @@ export class PurchasePage extends BasePage {
 
   constructor(page: Page) {
     super(page);
-    this.heading = page.locator('.container h2');
+    this.heading = page.locator('h2');
     this.nameInput = page.locator('#inputName');
     this.addressInput = page.locator('#address');
     this.cityInput = page.locator('#city');
@@ -55,31 +55,25 @@ export class PurchasePage extends BasePage {
     await this.cityInput.fill(passenger.city);
     await this.stateInput.fill(passenger.state);
     await this.zipCodeInput.fill(passenger.zipCode);
-    await this.pace();
   }
 
   async selectCardType(cardType: string): Promise<void> {
     await this.cardTypeSelect.selectOption(cardType);
-    await this.pace();
   }
 
-  async fillCardDetails(card: Omit<CardDetails, 'cardType'>): Promise<void> {
-    await this.cardNumberInput.fill(card.cardNumber);
-    await this.monthInput.fill(card.month);
-    await this.yearInput.fill(card.year);
-    await this.nameOnCardInput.fill(card.nameOnCard);
-    await this.pace();
+  async fillCardDetails(payment: Omit<PaymentDetails, 'cardType'>): Promise<void> {
+    await this.cardNumberInput.fill(payment.cardNumber);
+    await this.monthInput.fill(payment.month);
+    await this.yearInput.fill(payment.year);
+    await this.nameOnCardInput.fill(payment.nameOnCard);
   }
 
   async setRememberMe(checked: boolean): Promise<void> {
     await this.rememberMeCheckbox.setChecked(checked);
-    await this.pace();
   }
 
   async purchaseFlight(): Promise<void> {
     await this.purchaseButton.click();
     await this.page.waitForURL('**/confirmation.php');
-    await this.waitForPageLoad();
-    await this.pace();
   }
 }

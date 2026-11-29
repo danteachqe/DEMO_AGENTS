@@ -3,16 +3,17 @@ import { BasePage } from './BasePage';
 
 export class ConfirmationPage extends BasePage {
   readonly heading: Locator;
+  readonly detailRows: Locator;
 
   constructor(page: Page) {
     super(page);
-    this.heading = page.locator('.container h1');
+    this.heading = page.locator('h1');
+    this.detailRows = page.locator('table.table tbody tr');
   }
 
   detailValue(label: string): Locator {
-    return this.page
-      .locator('table.table tbody tr')
-      .filter({ has: this.page.locator('td:nth-of-type(1)', { hasText: this.exactText(label) }) })
-      .locator('td:nth-of-type(2)');
+    return this.detailRows
+      .filter({ has: this.page.locator('td:nth-child(1)', { hasText: this.exactText(label) }) })
+      .locator('td:nth-child(2)');
   }
 }

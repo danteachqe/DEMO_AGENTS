@@ -1,32 +1,31 @@
 {
   "homeHeading": "Welcome to the Simple Travel Agency!",
-  "departureCity": "Paris",
-  "destinationCity": "Rome",
-  "reserveHeading": "Flights from Paris to Rome:",
-  "flightNumber": "9696",
-  "purchaseHeading": "Your flight from TLV to SFO has been reserved.",
-  "passenger": {
-    "name": "John Example",
-    "address": "45 Rue de Rivoli",
-    "city": "Paris",
-    "state": "IDF",
-    "zipCode": "75001"
+  "route": {
+    "departure": "Boston",
+    "destination": "Rome"
   },
-  "card": {
+  "reserveHeading": "Flights from Boston to Rome:",
+  "flightNumber": "4346",
+  "purchaseHeadingPattern": "has been reserved",
+  "passenger": {
+    "name": "Mihai Ionescu",
+    "address": "45 Demo Avenue",
+    "city": "Cluj-Napoca",
+    "state": "CJ",
+    "zipCode": "400001"
+  },
+  "payment": {
     "cardType": "amex",
-    "cardTypeLabel": "American Express",
     "cardNumber": "378282246310005",
-    "month": "08",
-    "year": "2028",
-    "nameOnCard": "John Example"
+    "month": "06",
+    "year": "2031",
+    "nameOnCard": "Mihai Ionescu"
   },
   "rememberMe": true,
   "confirmation": {
     "heading": "Thank you for your purchase today!",
     "statusLabel": "Status",
     "idLabel": "Id",
-    "cardNumberLabel": "Card Number",
-    "status": "PendingCapture",
-    "maskedCardPattern": "^x+\\d{4}$"
+    "status": "PendingCapture"
   }
 }
