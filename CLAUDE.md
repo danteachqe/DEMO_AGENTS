@@ -55,7 +55,8 @@ npx playwright install-deps
 ### Environment setup
 
 1. Copy `config/.env.example` → `config/.env` and set real values.
-2. Required variables: `BASE_URL`, `TIMEOUT` (> 0, ms), `STEP_DELAY` (ms, default `1000`).
+2. Required variables: `BASE_URL`, `TIMEOUT` (> 0, ms), `STEP_DELAY` (ms, Playwright `slowMo`;
+   default `0`, set `1000` for live demos). There is no `pace()` and no fixed delay in code.
 3. Never create, print, or commit a real `config/.env`; only `.env.example` is tracked.
 
 ---
@@ -134,7 +135,8 @@ stop and warn instead of committing anything that looks like a secret.
 Subagents are defined in `.claude/agents/`. Use agents only when needed, but the two below
 must run automatically at the point noted — do not wait to be asked. Both agents apply their
 fixes directly to the file (they have `Edit` access) and report a diff-style summary afterward
-— they do not just describe issues and wait for approval.
+— they do not just describe issues and wait for approval. Exception: edits under `src/pages/`
+always prompt the user (§7).
 
 | Agent | File | Runs automatically after |
 |-------|------|---------------------------|
@@ -163,8 +165,9 @@ Not triggered by edits to Markdown files (`CLAUDE.md`, skills, agents, `specs/`)
 
 ## 7. Safety Rules
 
-- **Selectors in `src/pages/` are never changed without showing a diff and getting approval**
-  (except fixes applied by the `Code-reviewer` agent per §5).
+- **Selectors in `src/pages/` are never changed without showing a diff and getting approval** —
+  no exceptions, including reviewer agents. Enforced by `.claude/hooks/pre-pages.js` (Edit/Write
+  return `ask`) and `.claude/hooks/pre-bash.js` (shell writes into `src/pages/` return `ask`).
 - Do not delete or overwrite existing specs, data, POMs, or tests unless asked.
 - Probe the live app only in headless mode, read-only — no form submissions that create real
   orders/accounts beyond what the test flow itself does on a demo/test environment.
@@ -198,3 +201,15 @@ A task is complete only when:
    remaining failures are reported with their error output.
 4. Temporary files are removed and nothing from §6's "never commit" list is staged.
 5. Changes are pushed when the workflow calls for it (§3 Publishing).
+
+Items 2–4 are enforced by the Stop hook (`.claude/hooks/stop-dod.js`). The git rules in §6 are
+enforced by `.claude/hooks/pre-bash.js` plus deny rules in `.claude/settings.json`.
+
+Pipeline agents' write and shell permissions live in one table, `.claude/hooks/lib/policy.js`.
+The hooks give early feedback. The authority is the runner's scope check
+(`.claude/pipeline/lib/scope.js`), which reverts any out-of-policy step however the change was made.
+The CI `pipeline-gate` is `.claude/pipeline/gate.js` (anti-cheat on the final diff). In headless
+runs (`--permission-mode dontAsk` or `PIPELINE_HEADLESS=1`), every hook `ask` becomes `deny`.
+
+Tests: `node --test .claude/hooks/tests/*.test.js .claude/pipeline/tests/*.test.js`. Run them after
+every hook or pipeline change.

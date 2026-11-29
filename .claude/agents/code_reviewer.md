@@ -14,8 +14,8 @@ skill files under `.claude/commands/skills/`):
 
 - Every Page Object class extends `BasePage`
 - Selectors: `data-testid` → `id` → `css`, no `xpath` unless unavoidable
-- Every POM action method ends with `await this.pace()`
-- Waits: `waitFor*` only — no `sleep`, `setTimeout`, or hardcoded numeric delays
+- Waits: `waitFor*` only — no `pace()`, `waitForTimeout`, `sleep`, `setTimeout`, or hardcoded numeric delays
+  (pacing is `slowMo` from `STEP_DELAY` in `playwright.config.ts`)
 - No hardcoded test data — must be loaded from `data/`
 - Naming: PascalCase classes, camelCase methods/variables, kebab-case files
 - No dead code, unused imports, or duplicated selector logic

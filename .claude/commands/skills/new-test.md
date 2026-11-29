@@ -68,7 +68,7 @@ Create the spec file first using this exact best-practice test case format:
 - Checkboxes/toggles: expose `set<Name>(checked: boolean)` using `setChecked()` — not a check-only method that can only drive one state
 - List/table selection: expose a locator method taking the business key (e.g. `flightRow(flightNumber)`) and an action that uses it — never `.nth(index)` for choosing data-driven items
 - Any locator built from dynamic text must use `this.exactText(text)` from `BasePage` — never interpolate raw strings into `new RegExp(...)`
-- Call `await this.pace()` at the end of every action method — this must wait **1000ms** (`STEP_DELAY=1000`) between steps
+- No `pace()` / `waitForTimeout` in action methods — pacing is `slowMo` (`STEP_DELAY`) in `playwright.config.ts`
 - Ask before modifying existing selectors in `src/pages/`
 - After each Page Object file is written, run the `Code-reviewer` agent (`.claude/agents/code_reviewer.md`) on it before continuing to Step 2
 
@@ -110,7 +110,7 @@ on the new spec/test pair before reporting completion.
 | Files | kebab-case |
 | Page Objects | exactly one `.ts` file per distinct webpage |
 | Waits | `waitFor*` only |
-| Pacing | 1000ms wait between steps via `pace()` |
+| Pacing | `slowMo` via `STEP_DELAY` only — no fixed delays in code |
 | Data | always from `data/` |
 | Selection | by business key, never by index |
 | Boolean controls | `set<X>(checked)` + assert both states |

@@ -36,7 +36,7 @@ Check every file against the rules below. Report violations only — no explanat
 **Waits**
 
 - Only `waitFor*` methods allowed
-- Flag any `sleep`, `setTimeout`, or hardcoded numeric delays
+- Flag any `pace()`, `waitForTimeout`, `sleep`, `setTimeout`, or hardcoded numeric delays (pacing is `slowMo` only)
 
 **Naming**
 
