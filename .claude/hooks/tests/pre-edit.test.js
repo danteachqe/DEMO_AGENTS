@@ -99,6 +99,9 @@ test.describe('other agents and the main session', () => {
     expectD(write('.claude/settings.json', '{}', { agent: 'Code-reviewer' }), 'deny', 'legacy agent → .claude');
     expectD(write('tests/x.spec.ts', '', { agent: 'Code-reviewer' }), 'none', 'legacy agent → tests');
     expectD(edit('src/pages/HomePage.ts', 'h1', 'h2'), 'ask', 'main → pages');
+    expectD(write('src/pages/HomePage.ts', 'x'), 'ask', 'main → overwrite existing page');
+    expectD(write('src/pages/LoginPage.ts', 'export class LoginPage {}'), 'none', 'main → new page');
+    expectD(write('src/pages/LoginPage.ts', 'x', { agent: 'Code-reviewer' }), 'ask', 'legacy agent → new page');
     expectD(write('.claude/settings.json', '{}'), 'none', 'main → .claude (interactive)');
   });
   test('headless (dontAsk or PIPELINE_HEADLESS=1): every ask becomes deny', () => {

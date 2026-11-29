@@ -80,6 +80,24 @@ function allSegments(cmd, depth = 0) {
   return out;
 }
 
+const SHELL_WRAPPERS = /^(bash|sh|zsh|dash|ksh|fish|wsl|cmd|powershell|pwsh|eval|iex|invoke-expression)(\.exe)?$/;
+
+/**
+ * Like allSegments, but only re-splits quoted tokens of segments that hand them to a shell
+ * (bash -c "...", powershell -Command "...", eval). Prose such as a commit message stays one token.
+ */
+function executedSegments(cmd, depth = 0) {
+  const out = [];
+  for (const seg of splitSegments(String(cmd || ''))) {
+    out.push(seg);
+    if (depth >= MAX_DEPTH || !seg.some((t) => SHELL_WRAPPERS.test(baseName(t)))) continue;
+    for (const t of seg) {
+      if (/\s/.test(t)) out.push(...executedSegments(t, depth + 1));
+    }
+  }
+  return out;
+}
+
 function baseName(token) {
   return String(token).replace(/^.*[\\/]/, '').toLowerCase();
 }
@@ -88,4 +106,4 @@ function isRedirect(token) {
   return /^[<>][<>&]*$/.test(token);
 }
 
-module.exports = { splitSegments, allSegments, baseName, isRedirect };
+module.exports = { splitSegments, allSegments, executedSegments, baseName, isRedirect };

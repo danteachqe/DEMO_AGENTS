@@ -161,6 +161,40 @@ test.describe('shell writes into src/pages', () => {
   });
 });
 
+test.describe('shell writes aimed at a directory containing src/pages', () => {
+  test('asks for ancestors, globs, cd and git -C', () => {
+    const r = tmpRepo();
+    const abs = r.dir.replace(/\\/g, '/');
+    const gitBash = abs.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`);
+    for (const cmd of [
+      'rm -rf src', 'rm -rf src/', 'rm -rf ./src', 'rm -rf config data specs src tests', 'rm -rf .', 'rm -rf *',
+      'rm -rf s*', 'rm -rf src/*', 'rm -rf ..', 'mv src old-src', 'cp -r backup/pages src',
+      `rm -rf "${abs}/src"`, `cd "${gitBash}" && rm -rf src`, 'cd src && rm -rf pages', 'cd src/pages && rm HomePage.ts',
+      'git clean -fdx', 'git -C src clean -fd', 'git reset --hard', 'git stash', 'git checkout -- .', 'git restore src',
+      'git rm -r src', `node -e "require('fs').rmSync('src', { recursive: true })"`, 'npx rimraf src',
+      'bash -c "cd src && rm -rf pages"',
+    ]) {
+      expectDecision(r.dir, cmd, 'ask');
+    }
+    expectDecision(r.dir, 'Remove-Item -Recurse -Force src', 'ask', 'PowerShell');
+    expectDecision(r.dir, 'Set-Location src; Remove-Item -Recurse pages', 'ask', 'PowerShell');
+  });
+
+  test('allows reads, sibling paths and harmless commands', () => {
+    const r = tmpRepo();
+    for (const cmd of [
+      'ls src', 'grep -rn locator src', 'find src -name "*.ts"', 'git status', 'git diff .', 'git add src',
+      'git -C src status', 'rm -rf src/utils', 'rm -rf tests test-results node_modules', 'mkdir -p src',
+      'npx playwright test', 'npx tsc -p .', 'npm install', 'cd src && ls', 'git stash list', 'git reset HEAD~1',
+      'git checkout main', 'node -e "console.log(1)"',
+      'git commit -m "Fix selectors in src"', 'git commit -m "Remove . and * from src"',
+    ]) {
+      expectDecision(r.dir, cmd, 'none');
+    }
+    expectDecision(r.dir, 'Get-ChildItem src', 'none', 'PowerShell');
+  });
+});
+
 test.describe('pipeline agents: shell policy', () => {
   const agentBash = (dir, command, agent, extra = {}) => runHook('pre-bash.js', {
     hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: dir, agent_type: agent, ...extra,

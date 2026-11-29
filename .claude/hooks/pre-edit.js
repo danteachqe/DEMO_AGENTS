@@ -8,8 +8,10 @@
 //   test-writer edits pass anti-cheat and data add-only. Each agent may write its own
 //   runs/<run-id>/<agent>.json.
 // Other agents: protected paths denied; src/pages → ask (deny when headless).
-// Main session: src/pages → ask (deny when headless); headless also gets protection + anti-cheat.
+// Main session: src/pages → ask (deny when headless), except an interactive Write creating a new
+//   file there (no existing selector changes); headless also gets protection + anti-cheat.
 
+const fs = require('fs');
 const path = require('path');
 const { run, projectDir, relPath, preToolDecision } = require('./lib/common');
 const { policyFor, writeViolation, isProtected, isHeadless, isTestFile, isDataFile, normalizeRel } = require('./lib/policy');
@@ -17,6 +19,9 @@ const { proposedContent } = require('./lib/edits');
 const { compareTests, addOnlyViolations, jsonAddOnlyViolations } = require('./lib/ast');
 
 const isPages = (rel) => /^src\/pages\//.test(normalizeRel(rel));
+const pathExists = (abs) => {
+  try { fs.lstatSync(abs); return true; } catch { return fs.existsSync(abs); }
+};
 
 /** Content rules for a proposed change; returns violation messages. */
 function contentViolations(policy, rel, before, after) {
@@ -83,6 +88,11 @@ run((input) => {
       if (cv.length) return deny(cv.join(' '));
     }
   }
-  if (isPages(rel)) return ask(`${input.tool_name} on ${rel}: selector changes need explicit user approval (CLAUDE.md §7)`);
+  if (isPages(rel)) {
+    // Interactive only: creating a new Page Object changes no existing selector (e.g. scaffolding a
+    // framework). lstat also counts a dangling symlink as existing, so its target can't be created silently.
+    if (!headless && input.tool_name === 'Write' && !pathExists(path.resolve(root, rel))) return null;
+    return ask(`${input.tool_name} on ${rel}: selector changes need explicit user approval (CLAUDE.md §7)`);
+  }
   return null;
 });

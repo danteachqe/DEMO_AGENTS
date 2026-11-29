@@ -4,15 +4,16 @@
 // deny: git push to main, force pushes / --force, --no-verify and hook bypasses,
 //       `git add -A` (or -u / .) while more than 3 deletions would be staged,
 //       commits that include files on the CLAUDE.md never-commit list.
-// ask:  commits carrying more than 3 staged deletions; shell writes into src/pages/.
+// ask:  commits carrying more than 3 staged deletions; shell writes into src/pages/, including writes
+//       aimed at a directory that contains it (rm -rf src, rm -rf *, cd src && ..., git -C src clean).
 //       In headless runs (permission_mode dontAsk or PIPELINE_HEADLESS=1) every ask becomes deny.
 // Pipeline agents (lib/policy.js): no shell, except test-runner's `npx playwright` allowlist.
 
 const path = require('path');
 const { run, projectDir, gitLines, currentBranch, preToolDecision } = require('./lib/common');
-const { allSegments, splitSegments, baseName } = require('./lib/shell');
+const { allSegments, executedSegments, splitSegments, baseName } = require('./lib/shell');
 const { policyFor, isHeadless, playwrightAllowlistViolation } = require('./lib/policy');
-const { segmentMayWrite } = require('./lib/writes');
+const { segmentMayWrite, protectedDirTargets } = require('./lib/writes');
 
 const PROTECTED_BRANCH = 'main';
 const MAX_DELETIONS = 3;
@@ -178,11 +179,18 @@ run((input) => {
 
   const deny = [];
   const ask = [];
-  for (const seg of allSegments(command)) {
+  const segments = allSegments(command);
+  for (const seg of segments) {
     checkGit(seg, root, deny, ask);
     if (segmentMayWrite(seg, /(^|[^\w-])src\/pages\b/)) {
       ask.push('This shell command may change files in src/pages/ (selectors). User approval required (CLAUDE.md §7).');
     }
+  }
+  // Writes aimed at src/pages without naming it: an ancestor (src, ., *, ..), a cd into it, git -C.
+  const targets = protectedDirTargets(executedSegments(command), { root, cwd: input.cwd, dirRel: 'src/pages' });
+  if (targets.length) {
+    ask.push(`This shell command may change files in src/pages/ (selectors): it writes to ${targets.join(', ')}, ` +
+      'which is src/pages or contains it. User approval required (CLAUDE.md §7).');
   }
   if (deny.length) return preToolDecision('deny', [...new Set(deny)]);
   if (ask.length && headless) return preToolDecision('deny', [...new Set(ask)].map((a) => `${a} (headless run: approval impossible, denied)`));

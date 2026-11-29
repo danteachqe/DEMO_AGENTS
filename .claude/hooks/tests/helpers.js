@@ -56,13 +56,15 @@ function tmpRepo(files = ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt', 'src/page
 }
 
 const PROJECT = path.resolve(HOOKS, '..', '..');
+// Frozen copies of framework files, so the suite doesn't depend on the live framework existing.
+const FIXTURES = path.join(__dirname, 'fixtures');
 const FIXTURE_FILES = ['src/pages/BasePage.ts', 'src/pages/HomePage.ts', 'src/pages/ReservePage.ts',
   'tests/book-flight-visa.spec.ts', 'data/book-flight-visa.json', 'specs/book-flight-visa.md'];
 
-/** A git repo on branch `main` holding copies of the real framework files (origin/main = HEAD). */
+/** A git repo on branch `main` holding the fixture framework files (origin/main = HEAD). */
 function frameworkRepo() {
   const r = tmpRepo(['README.md']);
-  for (const f of FIXTURE_FILES) writeFile(r.dir, f, fs.readFileSync(path.join(PROJECT, f), 'utf8').replace(/\r\n/g, '\n'));
+  for (const f of FIXTURE_FILES) writeFile(r.dir, f, fs.readFileSync(path.join(FIXTURES, f), 'utf8').replace(/\r\n/g, '\n'));
   writeFile(r.dir, '.gitignore', 'node_modules/\ntest-results/\nruns/\n.env\n');
   r.git('add', '-A');
   r.git('commit', '-q', '-m', 'framework');

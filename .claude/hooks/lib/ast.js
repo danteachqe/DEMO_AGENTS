@@ -15,7 +15,9 @@ let tsCache = null;
 function loadTs() {
   if (tsCache) return tsCache;
   const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  tsCache = require(require.resolve('typescript', { paths: [root, path.resolve(__dirname, '../../..')] }));
+  // The hooks' own copy (.claude/hooks/node_modules, from .claude/hooks/package.json) comes first,
+  // so the checks work even when the framework (and its typescript) is absent.
+  tsCache = require(require.resolve('typescript', { paths: [__dirname, root, path.resolve(__dirname, '../../..')] }));
   return tsCache;
 }
 

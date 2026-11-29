@@ -2,6 +2,7 @@
 // Detects shell segments that may write to a given set of project paths.
 // Used to stop Bash/PowerShell from side-stepping the Edit/Write hooks.
 
+const path = require('path');
 const { baseName, isRedirect } = require('./shell');
 
 // Commands that only read files (when used without their in-place / delete flags).
@@ -39,6 +40,11 @@ function segmentMayWrite(seg, pathRe) {
   if (seg.some((t, i) => isRedirect(t) && t.includes('>') && pathRe.test(String(seg[i + 1] || '').replace(/\\/g, '/')))) {
     return true;
   }
+  return commandMayWrite(seg);
+}
+
+/** True when the segment's command is not known to be read-only (ignores which paths it names). */
+function commandMayWrite(seg) {
   const { name, index } = segmentCommand(seg);
   const args = seg.slice(index + 1);
   if (name === 'git') {
@@ -52,4 +58,112 @@ function segmentMayWrite(seg, pathRe) {
   return args.some((a) => INPLACE_FLAG.test(a));
 }
 
-module.exports = { segmentMayWrite };
+// ---- writes aimed at a protected directory or any of its ancestors ----
+// segmentMayWrite only sees a path that literally names the directory. `rm -rf src`, `rm -rf .`,
+// `rm -rf *`, `cd src && rm -rf pages` or `git -C src clean -fd` change it without naming it.
+
+const NAVIGATION = new Set(['cd', 'pushd', 'chdir', 'set-location', 'sl', 'push-location']);
+const CREATE_ONLY = new Set(['mkdir', 'md']); // can't change existing files
+const NPX_SAFE = new Set(['playwright', 'tsc']);
+const GIT_GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix']);
+const IS_WIN = process.platform === 'win32';
+
+/** Absolute POSIX path (Git Bash /c/... and backslashes handled; lower-cased on Windows). */
+function toAbs(p, base) {
+  let s = String(p).replace(/\\/g, '/');
+  if (IS_WIN) s = s.replace(/^\/([a-zA-Z])(\/|$)/, '$1:/');
+  const abs = path.resolve(base, s).replace(/\\/g, '/');
+  return IS_WIN ? abs.toLowerCase() : abs;
+}
+
+function globPart(part) {
+  const re = part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]');
+  return new RegExp(`^${re}$`, IS_WIN ? 'i' : '');
+}
+
+/** True when `target` (may contain * ? **) is `dir`, inside it, or one of its ancestors. */
+function overlaps(target, dir) {
+  const t = target.split('/').filter(Boolean);
+  const d = dir.split('/').filter(Boolean);
+  for (let i = 0; i < Math.min(t.length, d.length); i++) {
+    if (t[i] === '**') return true;
+    if (!globPart(t[i]).test(d[i])) return false;
+  }
+  return true;
+}
+
+/** Operands of a command: plain arguments plus the value of --flag=value. */
+function operands(args) {
+  return args.filter((a) => !isRedirect(a)).flatMap((a) => {
+    if (!a.startsWith('-')) return [a];
+    const eq = a.indexOf('=');
+    return eq > 0 ? [a.slice(eq + 1)] : [];
+  });
+}
+
+/** Quoted string literals in inline code (node -e "..."). */
+function literals(args) {
+  return args.flatMap((a) => [...a.matchAll(/(['"`])([^'"`\n]+)\1/g)].map((m) => m[2]));
+}
+
+/** Paths a writing git command may touch, resolved against `base` (handles -C). */
+function gitTargets(args, base) {
+  let i = 0;
+  let dir = base;
+  while (i < args.length && args[i].startsWith('-')) {
+    if (GIT_GLOBAL_WITH_VALUE.has(args[i])) {
+      if (args[i] === '-C') dir = toAbs(args[i + 1] || '.', dir);
+      i += 2;
+    } else {
+      i += 1;
+    }
+  }
+  const sub = args[i] || '';
+  if (GIT_READ_ONLY.has(sub)) return { dir, paths: [] };
+  const rest = args.slice(i + 1);
+  const paths = operands(rest);
+  // Path-less commands that rewrite the whole working tree.
+  const wholeTree = sub === 'clean' || (sub === 'reset' && rest.includes('--hard'))
+    || (sub === 'stash' && !['list', 'show'].includes(rest[0]));
+  if (wholeTree && !rest.includes('--')) paths.push('.');
+  return { dir, paths };
+}
+
+/**
+ * Operands of writing commands in `segments` that are `dirRel` (project-relative), inside it, or
+ * one of its ancestors. Tracks cd / Set-Location across segments, starting at `cwd`.
+ */
+function protectedDirTargets(segments, { root, cwd, dirRel }) {
+  const dir = toAbs(dirRel, root);
+  let here = toAbs(cwd || root, root);
+  const hits = [];
+  for (const seg of segments) {
+    const { name, index } = segmentCommand(seg);
+    const args = seg.slice(index + 1);
+    if (NAVIGATION.has(name)) {
+      const dest = operands(args)[0];
+      if (dest && dest !== '-') here = toAbs(dest, here);
+      continue;
+    }
+    if (CREATE_ONLY.has(name)) continue;
+
+    let base = here;
+    let paths;
+    if (name === 'git') {
+      ({ dir: base, paths } = gitTargets(args, here));
+    } else if (['node', 'npx', 'ts-node'].includes(name) && args.some((a) => /^(-e|-p|--eval|--print)$/.test(a))) {
+      paths = literals(args);
+    } else if (name === 'npx') {
+      const pkg = args.find((a) => !a.startsWith('-'));
+      paths = NPX_SAFE.has(pkg) ? [] : operands(args.slice(args.indexOf(pkg) + 1));
+    } else if (commandMayWrite(seg)) {
+      paths = operands(args);
+    } else {
+      paths = [];
+    }
+    for (const p of paths) if (overlaps(toAbs(p, base), dir)) hits.push(p);
+  }
+  return [...new Set(hits)];
+}
+
+module.exports = { segmentMayWrite, protectedDirTargets };

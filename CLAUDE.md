@@ -166,8 +166,11 @@ Not triggered by edits to Markdown files (`CLAUDE.md`, skills, agents, `specs/`)
 ## 7. Safety Rules
 
 - **Selectors in `src/pages/` are never changed without showing a diff and getting approval** —
-  no exceptions, including reviewer agents. Enforced by `.claude/hooks/pre-pages.js` (Edit/Write
+  no exceptions, including reviewer agents. Enforced by `.claude/hooks/pre-edit.js` (Edit/Write
   return `ask`) and `.claude/hooks/pre-bash.js` (shell writes into `src/pages/` return `ask`).
+  Creating a **new** Page Object file (interactive main session `Write` of a file that does not exist
+  yet, e.g. during `/skills:init-framework` or `/skills:new-test`) needs no approval — it changes no
+  existing selector. Headless runs and other agents still get `deny` / `ask`.
 - Do not delete or overwrite existing specs, data, POMs, or tests unless asked.
 - Probe the live app only in headless mode, read-only — no form submissions that create real
   orders/accounts beyond what the test flow itself does on a demo/test environment.
