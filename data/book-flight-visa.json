@@ -1,0 +1,31 @@
+{
+  "homeHeading": "Welcome to the Simple Travel Agency!",
+  "route": {
+    "departure": "Paris",
+    "destination": "London"
+  },
+  "reserveHeading": "Flights from Paris to London:",
+  "flightNumber": "43",
+  "purchaseHeadingPattern": "has been reserved",
+  "passenger": {
+    "name": "Ana Popescu",
+    "address": "12 Test Street",
+    "city": "Bucharest",
+    "state": "B",
+    "zipCode": "010101"
+  },
+  "payment": {
+    "cardType": "visa",
+    "cardNumber": "4111111111111111",
+    "month": "12",
+    "year": "2030",
+    "nameOnCard": "Ana Popescu"
+  },
+  "rememberMe": false,
+  "confirmation": {
+    "heading": "Thank you for your purchase today!",
+    "statusLabel": "Status",
+    "idLabel": "Id",
+    "status": "PendingCapture"
+  }
+}
