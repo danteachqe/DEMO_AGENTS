@@ -28,7 +28,7 @@ test.describe('pipeline agents: path scope', () => {
     expectD(write('specs/login.md', '# x', { agent: 'test-designer' }), 'none', 'designer → specs');
     expectD(write('src/pages/LoginPage.ts', 'export class LoginPage {}', { agent: 'pom-builder' }), 'none', 'pom-builder → new POM');
     expectD(write('src/components/Header.ts', 'export {}', { agent: 'pom-builder' }), 'none', 'pom-builder → component');
-    expectD(write('tests/login.spec.ts', "test('a', async () => { expect(1).toBe(1); });", { agent: 'test-writer' }), 'none', 'test-writer → new spec');
+    expectD(write('tests/login.spec.ts', "test('a', async () => { expect(n).toBe(1); });", { agent: 'test-writer' }), 'none', 'test-writer → new spec');
     expectD(write('data/login.json', '{}', { agent: 'test-writer' }), 'none', 'test-writer → data');
     for (const agent of ['test-designer', 'pom-builder', 'test-writer', 'selector-healer', 'test-runner', 'reviewer']) {
       expectD(write(`runs/r1/${agent}.json`, '{}', { agent }), 'none', `${agent} → own runs JSON`);
@@ -99,6 +99,9 @@ test.describe('other agents and the main session', () => {
     expectD(write('.claude/settings.json', '{}', { agent: 'Code-reviewer' }), 'deny', 'legacy agent → .claude');
     expectD(write('tests/x.spec.ts', '', { agent: 'Code-reviewer' }), 'none', 'legacy agent → tests');
     expectD(edit('src/pages/HomePage.ts', 'h1', 'h2'), 'ask', 'main → pages');
+    expectD(write('src/pages/HomePage.ts', 'x'), 'ask', 'main → overwrite existing page');
+    expectD(write('src/pages/LoginPage.ts', 'export class LoginPage {}'), 'none', 'main → new page');
+    expectD(write('src/pages/LoginPage.ts', 'x', { agent: 'Code-reviewer' }), 'ask', 'legacy agent → new page');
     expectD(write('.claude/settings.json', '{}'), 'none', 'main → .claude (interactive)');
   });
   test('headless (dontAsk or PIPELINE_HEADLESS=1): every ask becomes deny', () => {

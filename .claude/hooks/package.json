@@ -1,0 +1,11 @@
+{
+  "name": "claude-hooks",
+  "private": true,
+  "description": "Dependencies for the Claude Code hooks and pipeline checks (TypeScript AST anti-cheat).",
+  "scripts": {
+    "test": "node --test tests/*.test.js ../pipeline/tests/*.test.js"
+  },
+  "devDependencies": {
+    "typescript": "5.7.2"
+  }
+}

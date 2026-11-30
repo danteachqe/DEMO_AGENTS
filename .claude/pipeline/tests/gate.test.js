@@ -27,7 +27,7 @@ const edit = (r, a, b) => writeFile(r.dir, SPEC, r.read(SPEC).replace(a, b));
 test('passes clean PRs', () => {
   for (const mutate of [
     (r) => edit(r, STEP1, STEP1 + STEP1),
-    (r) => writeFile(r.dir, 'tests/new.spec.ts', "test('n', async () => { expect(1).toBe(1); });"),
+    (r) => writeFile(r.dir, 'tests/new.spec.ts', "test('n', async () => { expect(n).toBe(1); });"),
     (r) => writeFile(r.dir, 'src/pages/LoginPage.ts', 'export {}'),
   ]) {
     const res = gate(prBranch(mutate));
@@ -49,10 +49,10 @@ test('fails on assertion drops, skipped/only tests, deleted specs', () => {
   }
 });
 
-test('protected paths need --allow-protected', () => {
+test('protected paths need --trusted-author', () => {
   const r = prBranch((x) => writeFile(x.dir, '.claude/settings.json', '{}'));
   assert.equal(gate(r).code, 1);
-  assert.equal(gate(r, ['--allow-protected']).code, 0);
+  assert.equal(gate(r, ['--trusted-author']).code, 0);
 });
 
 test('writes --json output and fails closed on errors', () => {

@@ -1,7 +1,13 @@
 'use strict';
-// Reconstructs the file content an Edit / Write / MultiEdit call would produce, so PreToolUse
-// hooks can check the result before it happens. Throws when the edit can't be applied, so the
-// hook fails closed (the tool would fail anyway).
+// =====================================================================================
+// lib/edits.js — "what will the file look like after this edit?"
+// =====================================================================================
+// A PreToolUse hook runs BEFORE the edit, so the new file doesn't exist yet. This helper replays
+// the Edit / Write / MultiEdit on the current file text in memory and returns { before, after },
+// so pre-edit.js can compare them (anti-cheat, add-only, ...) before anything is written.
+// If the edit can't be applied (old_string not found), it throws and the hook fails closed —
+// the real tool would have failed anyway.
+// =====================================================================================
 
 const fs = require('fs');
 

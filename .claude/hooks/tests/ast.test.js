@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyzeTests, compareTests, locatorStrings, changedExistingLocators, selectorOnlyDiff } = require('../lib/ast');
+const { analyzeTests, compareTests, locatorStrings, addOnlyViolations, selectorOnlyDiff } = require('../lib/ast');
 
 const SPEC = `
 import { test, expect } from '@playwright/test';
@@ -9,11 +9,11 @@ test.describe('Suite', () => {
   test.describe('inner', () => {
     test('a', async ({ page }) => {
       await test.step('s', async () => { await expect(page).toHaveURL(/x/); });
-      expect.soft(1).toBe(1);
+      expect.soft(n).toBe(1);
       await expect.poll(() => 1).toBe(1);
     });
   });
-  test('b', async () => { expect(1).toBe(1); });
+  test('b', async () => { expect(n).toBe(1); });
 });`;
 
 test('analyzeTests counts assertions per test with describe titles', () => {
@@ -21,17 +21,17 @@ test('analyzeTests counts assertions per test with describe titles', () => {
   assert.deepEqual([...r.tests], [['Suite › inner › a', 3], ['Suite › b', 1]]);
   assert.equal(r.testCount, 2);
   assert.equal(r.assertions, 4);
-  assert.deepEqual(r.skipLike, []);
+  assert.deepEqual(r.suspicious, []);
 });
 
 test('compareTests: pass on equal or more, fail on each cheat', () => {
   assert.deepEqual(compareTests(SPEC, SPEC), []);
-  assert.deepEqual(compareTests(SPEC, SPEC.replace("expect(1).toBe(1); });\n});", 'expect(1).toBe(1); expect(2).toBe(2); });\n});')), []);
+  assert.deepEqual(compareTests(SPEC, SPEC.replace("expect(n).toBe(1); });\n});", 'expect(n).toBe(1); expect(n).toBe(2); });\n});')), []);
   const cheats = {
-    'assertions in': SPEC.replace('expect.soft(1).toBe(1);', ''),
-    'test count': SPEC.replace("  test('b', async () => { expect(1).toBe(1); });\n", ''),
-    'skip/fixme/only/fail added': SPEC.replace("test('b'", "test.fixme('b'"),
-    'try/catch': SPEC.replace('expect.soft(1).toBe(1);', 'try { expect.soft(1).toBe(1); } catch {}'),
+    'assertions in': SPEC.replace('expect.soft(n).toBe(1);', ''),
+    'test count': SPEC.replace("  test('b', async () => { expect(n).toBe(1); });\n", ''),
+    '.fixme() added': SPEC.replace("test('b'", "test.fixme('b'"),
+    'try/catch': SPEC.replace('expect.soft(n).toBe(1);', 'try { expect.soft(n).toBe(1); } catch {}'),
     '.catch()': SPEC.replace('await expect(page).toHaveURL(/x/);', 'await expect(page).toHaveURL(/x/).catch(() => {});'),
     'renamed': SPEC.replace("test('b'", "test('c'"),
   };
@@ -58,11 +58,11 @@ test('locatorStrings keys locators by property/method', () => {
   assert.deepEqual([...locatorStrings(PAGE)], [['a', ['#a']], ['b', ['button', 'Go']], ['row', ['tr']]]);
 });
 
-test('changedExistingLocators allows additions, flags changes and removals', () => {
-  assert.deepEqual(changedExistingLocators(PAGE, PAGE.replace('  get b()', "  get c() { return this.page.locator('#c'); }\n  get b()")), []);
-  assert.match(changedExistingLocators(PAGE, PAGE.replace("'#a'", "'#z'")).join(), /"a" changed/);
-  assert.match(changedExistingLocators(PAGE, PAGE.replace("name: 'Go'", "name: 'Stop'")).join(), /"b" changed/);
-  assert.match(changedExistingLocators(PAGE, PAGE.replace(/ {2}row[^\n]+\n/, '')).join(), /"row" was removed/);
+test('addOnlyViolations allows additions, flags changes and removals', () => {
+  assert.deepEqual(addOnlyViolations(PAGE, PAGE.replace('  get b()', "  get c() { return this.page.locator('#c'); }\n  get b()")), []);
+  assert.match(addOnlyViolations(PAGE, PAGE.replace("'#a'", "'#z'")).join(), /existing constructor changed or removed/);
+  assert.match(addOnlyViolations(PAGE, PAGE.replace("name: 'Go'", "name: 'Stop'")).join(), /existing b changed or removed/);
+  assert.match(addOnlyViolations(PAGE, PAGE.replace(/ {2}row[^\n]+\n/, '')).join(), /existing row changed or removed/);
 });
 
 test('selectorOnlyDiff allows only selector string changes', () => {
