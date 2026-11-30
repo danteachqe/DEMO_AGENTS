@@ -1,13 +1,38 @@
 #!/usr/bin/env node
 'use strict';
-// PreToolUse hook for Bash and PowerShell.
-// deny: git push to main, force pushes / --force, --no-verify and hook bypasses,
-//       `git add -A` (or -u / .) while more than 3 deletions would be staged,
-//       commits that include files on the CLAUDE.md never-commit list.
-// ask:  commits carrying more than 3 staged deletions; shell writes into src/pages/, including writes
-//       aimed at a directory that contains it (rm -rf src, rm -rf *, cd src && ..., git -C src clean).
-//       In headless runs (permission_mode dontAsk or PIPELINE_HEADLESS=1) every ask becomes deny.
-// Pipeline agents (lib/policy.js): no shell, except test-runner's `npx playwright` allowlist.
+// =====================================================================================
+// pre-bash.js — the "shell guard"
+// =====================================================================================
+// WHEN IT RUNS
+//   Claude Code calls this script BEFORE every Bash or PowerShell command Claude wants to run
+//   (registered in .claude/settings.json under PreToolUse, matcher "Bash|PowerShell").
+//   Claude Code sends the planned command as JSON on stdin; this script answers on stdout.
+//
+// WHAT IT CAN ANSWER
+//   - nothing (silence) → the command runs normally
+//   - "ask"             → Claude Code shows the user a prompt and waits for Yes/No
+//   - "deny"            → the command is blocked; the reason is shown to Claude so it can adapt
+//
+// THE RULES (in plain English)
+//   Always blocked (deny):
+//     - pushing straight to main (push a feature branch and open a PR instead)
+//     - force-pushing (--force, -f, +ref) and skipping git hooks (--no-verify, -n, core.hooksPath)
+//     - `git add -A` / `-u` / `.` when more than 3 deleted files would be staged
+//       (protects against accidentally committing a mass deletion)
+//     - committing anything on the CLAUDE.md §6 "never commit" list (.env, node_modules, reports...)
+//   Needs the user's OK (ask):
+//     - a commit that contains more than 3 deleted files
+//     - any command that may change files in src/pages/ (the selectors), even indirectly:
+//       `rm -rf src`, `rm -rf *`, `cd src && rm -rf pages`, `git -C src clean`, ...
+//   Headless runs (CI / unattended pipeline: permission_mode "dontAsk" or PIPELINE_HEADLESS=1):
+//     nobody is there to click "Yes", so every "ask" becomes "deny".
+//   Pipeline agents (listed in lib/policy.js): no shell at all, except the test-runner agent,
+//     which may only run `npx playwright test ...` / `npx playwright show-trace ...`.
+//
+// HOW TO TRY IT BY HAND
+//   echo '{"tool_name":"Bash","tool_input":{"command":"git push --force"}}' | node .claude/hooks/pre-bash.js
+//   → prints a JSON "deny" decision with the reason.
+// =====================================================================================
 
 const path = require('path');
 const { run, projectDir, gitLines, currentBranch, preToolDecision } = require('./lib/common');
@@ -34,9 +59,14 @@ const NEVER_COMMIT = [
   { re: /(^|\/)_heal_snapshot[^/]*\.html$/, label: 'heal snapshot' },
 ];
 
-// git global options that take a separate value.
+// git options placed BEFORE the subcommand that take a value (e.g. `git -C src status`), so the
+// parser knows to skip the value and find the real subcommand.
 const GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix']);
 
+/**
+ * Takes one command (already split into words) and, if it is a git command, returns
+ * { sub: 'push', args: [...], globals: [...], dir: <value of -C or null> }. Returns null otherwise.
+ */
 function parseGit(seg) {
   const gi = seg.findIndex((t) => /^git(\.exe)?$/.test(baseName(t)));
   if (gi < 0) return null;
@@ -64,6 +94,11 @@ function shortFlags(args) {
 
 const PUSH_WITH_VALUE = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
 
+/**
+ * `git push` rules: no force of any kind, and the destination branch must not be main.
+ * Works out the destination from the refspec (`git push origin feat:main`) or, if none is given,
+ * from the current branch (a plain `git push` while on main is blocked too).
+ */
 function checkPush(g, cwd, deny) {
   const { args } = g;
   if (args.some((a) => /^--force(-with-lease|-if-includes)?(=|$)/.test(a)) || shortFlags(args).includes('f')) {
@@ -94,6 +129,11 @@ function checkPush(g, cwd, deny) {
   }
 }
 
+/**
+ * `git add` rule: the "add everything" forms (-A, -u, ., *) also stage deletions. If that would
+ * put more than MAX_DELETIONS deleted files in the commit, block it and tell Claude to add files
+ * by name and ask the user about the deletions. `git add path/to/file` is always fine.
+ */
 function checkAdd(g, cwd, deny) {
   const stagesDeletions = g.args.some((a) => ['-A', '--all', '-u', '--update', '--no-ignore-removal', '.', ':/', '*'].includes(a))
     || /[Au]/.test(shortFlags(g.args));
@@ -112,6 +152,13 @@ function checkAdd(g, cwd, deny) {
 const COMMIT_WITH_VALUE = new Set(['-m', '-F', '-C', '-c', '-t', '--message', '--file', '--author', '--date',
   '--template', '--reuse-message', '--reedit-message', '--fixup', '--squash', '--trailer', '--cleanup']);
 
+/**
+ * `git commit` rules: builds the list of files the commit would contain (staged files, plus
+ * modified files for -a, plus any paths named on the command line) and
+ *   - blocks if any of them is on the NEVER_COMMIT list,
+ *   - asks the user if the commit deletes more than MAX_DELETIONS files,
+ *   - blocks `-n` (short for --no-verify).
+ */
 function checkCommit(g, cwd, deny, ask) {
   const { args } = g;
   if (shortFlags(args).includes('n')) deny.push('git commit -n skips hooks (same as --no-verify); not allowed.');
@@ -145,6 +192,7 @@ function checkCommit(g, cwd, deny, ask) {
   }
 }
 
+/** Runs the git rules on one command; does nothing if the command isn't git. */
 function checkGit(seg, root, deny, ask) {
   const g = parseGit(seg);
   if (!g) return;
@@ -162,6 +210,11 @@ function checkGit(seg, root, deny, ask) {
   else if (g.sub === 'commit') checkCommit(g, cwd, deny, ask);
 }
 
+// ---- Main: what happens for every shell command ----
+// 1. If a pipeline agent is calling, apply its (much stricter) policy and stop there.
+// 2. Otherwise split the command line into individual commands (a && b; c | d, bash -c "...")
+//    and run the git rules and the src/pages rule on each one.
+// 3. Collect all reasons; deny wins over ask; silence means "allowed".
 run((input) => {
   const root = projectDir(input);
   const command = (input.tool_input && input.tool_input.command) || '';

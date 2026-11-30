@@ -1,6 +1,18 @@
 'use strict';
-// Detects shell segments that may write to a given set of project paths.
-// Used to stop Bash/PowerShell from side-stepping the Edit/Write hooks.
+// =====================================================================================
+// lib/writes.js — "could this shell command change files in a protected folder?"
+// =====================================================================================
+// pre-edit.js guards the Edit/Write tools, but Claude could also change a file with the shell
+// (`sed -i`, `echo > file`, `rm`, `git checkout -- file`). This file closes that side door.
+//
+// Two checks:
+//   segmentMayWrite()      – the command names the protected path AND is not a known read-only
+//                            command (cat, grep, ls, git status, ...) or redirects output into it.
+//   protectedDirTargets()  – catches commands that hit the folder WITHOUT naming it:
+//                            `rm -rf src` (a parent), `rm -rf *`, `cd src && rm -rf pages`,
+//                            `git -C src clean -fd`, `git reset --hard` (whole tree).
+// Both answer "maybe writes"; pre-bash.js turns that into an "ask" for the user.
+// =====================================================================================
 
 const path = require('path');
 const { baseName, isRedirect } = require('./shell');

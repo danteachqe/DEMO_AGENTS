@@ -1,4 +1,27 @@
 'use strict';
+// =====================================================================================
+// lib/scope.js — the "referee" of the unattended pipeline
+// =====================================================================================
+// IN PLAIN ENGLISH
+//   Hooks can be fooled in theory (a clever shell command, test code that writes files ...).
+//   So the pipeline doesn't just trust them. It works like a referee with a photo:
+//     1. snapshot()  – before an agent's step: "take a photo" of the repo (commit, branch, git internals)
+//     2. the agent does its work
+//     3. enforce()   – after the step: compare the repo to the photo. Every changed file is checked
+//                      against that agent's row in hooks/lib/policy.js (allowed paths, add-only,
+//                      anti-cheat, data add-only).
+//     4. If anything is wrong, revertStep() puts EVERY file back exactly as in the photo,
+//        so a bad step leaves no trace. How the change was made doesn't matter.
+//   If git's own internals were touched (.git/config, hooks, refs ...), the result is marked
+//   "compromised" and the runner must throw the folder away and start from a fresh clone.
+//
+// USE (from the runner):
+//   const snap = snapshot(root);
+//   ...run agent...
+//   const r = enforce({ root, agent: 'test-writer', snapshot: snap });
+//   if (!r.ok) { /* step was reverted; r.violations says why; if r.compromised, re-clone */ }
+//
+// Technical details:
 // The authority on what an agent step changed. Before every step the runner takes snapshot();
 // after it, enforce(): it diffs the working tree against the snapshot's commit, checks every change
 // against the agent's policy (paths, add-only, anti-cheat, data add-only), and on any violation

@@ -1,7 +1,23 @@
 'use strict';
-// Single source of truth for what each pipeline agent may change.
-// Used by the PreToolUse hooks (early feedback), the runner's scope check after every step
-// (the authority), and the CI pipeline-gate.
+// =====================================================================================
+// lib/policy.js — the permissions table: "who may change what"
+// =====================================================================================
+// This is the ONE place to read (and edit) to see what each pipeline agent is allowed to do.
+// Three different layers read it, so they always agree:
+//   1. the hooks (pre-edit.js, pre-bash.js)  → stop a bad action before it happens (early feedback)
+//   2. the runner's scope check (pipeline/lib/scope.js) → after each step, checks the actual files
+//      on disk and reverts the step on any violation (the real authority)
+//   3. the CI gate (pipeline/gate.js)         → checks the final pull request diff
+//
+// WHAT'S IN HERE
+//   PROTECTED  – files nobody in the pipeline may change (Claude config, CI, CLAUDE.md, config/,
+//                package.json, .env ...)
+//   ARTIFACTS  – generated folders (test-results/, node_modules/ ...) that are not "changes"
+//   AGENTS     – one row per pipeline agent: which paths it may write, and extra rules
+//   test-runner shell allowlist – the exact `npx playwright ...` commands it may run
+//
+// TO ADD A NEW AGENT: add a row to AGENTS, then run the hook tests (see CLAUDE.md §9).
+// =====================================================================================
 
 /**
  * Normalise a project-relative path the way Windows resolves it, so case variants, trailing dots
@@ -28,6 +44,15 @@ const TEST_FILE = /^tests\/.*\.(spec|test)\.[cm]?[jt]sx?$/;
 const DATA_FILE = /^data\/.*\.json$/;
 
 /**
+ * The agents of the unattended pipeline, in the order they usually run:
+ *   test-designer   writes the plain-English spec (specs/<name>.md)
+ *   pom-builder     adds Page Objects / new members (never edits existing ones)
+ *   test-writer     writes the test and its data file
+ *   selector-healer proposes selector fixes in its runs/ JSON only; the runner applies them
+ *   test-runner     runs Playwright (the only agent with any shell access)
+ *   reviewer        reads and reports; writes nothing but its runs/ JSON
+ *
+ * Meaning of each field:
  * write:      path patterns the agent may create or modify (besides its own runs/ JSON).
  * addOnly:    existing class members/statements must stay identical; only additions allowed
  *             (existing locator changes go through the runner's validated apply).

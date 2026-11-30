@@ -1,14 +1,29 @@
 #!/usr/bin/env node
 'use strict';
-// Stop hook: Definition of Done (CLAUDE.md §9).
-// If this session changed framework code (src/, tests/, data/, config files), finishing is blocked
-// until, after the last such change:
-//   1. a reviewer agent has returned a verdict, and
-//   2. a Playwright run has produced results (passes or reported failures).
-// It also always blocks while _heal_probe.ts / _heal_snapshot*.html are left behind, and blocks while
-// edited code contains fixed delays.
-// It blocks at most MAX_BLOCKS times in a row for the same prompt. After that it lets the stop
-// through with a visible "DoD NOT MET" message, so a DoD that can't be met can't trap the session.
+// =====================================================================================
+// stop-dod.js — the "Definition of Done" checker
+// =====================================================================================
+// WHEN IT RUNS
+//   Every time Claude is about to finish its reply and hand control back to you
+//   (registered under Stop in .claude/settings.json).
+//
+// WHAT IT CHECKS (CLAUDE.md §9)
+//   It reads the conversation log (transcript) to see what Claude did. If Claude changed framework
+//   code in this session (src/, tests/, data/, config/, playwright.config, package.json, tsconfig),
+//   then, AFTER the last such change, all of these must be true:
+//     1. a reviewer agent (Code-reviewer / test-reviewer / reviewer) returned a verdict
+//     2. Playwright tests were run and printed results ("3 passed", "1 failed" ... failures are OK
+//        as long as they were run and reported)
+//     3. no fixed delays (waitForTimeout, sleep, ...) remain in src/ or tests/
+//   And always: no temporary heal files (_heal_probe.ts, _heal_snapshot*.html) are left behind.
+//   If the changed files are back to exactly what's on origin/main, nothing needs review.
+//
+// WHAT HAPPENS IF SOMETHING IS MISSING
+//   It "blocks" the stop: Claude is NOT allowed to finish and gets the list of missing items, so it
+//   keeps working (runs the reviewer, runs the tests, ...).
+//   Safety valve: after MAX_BLOCKS (3) blocks in a row for the same prompt it lets Claude stop,
+//   with a visible "DoD NOT MET" warning, so an impossible requirement can't loop forever.
+// =====================================================================================
 
 const fs = require('fs');
 const os = require('os');
@@ -17,6 +32,7 @@ const { run, projectDir, relPath, gitLines, findDelays, inDelayScope, walkFiles 
 const { allSegments } = require('./lib/shell');
 const { segmentMayWrite } = require('./lib/writes');
 
+// ---- Settings: which tools/agents/paths/commands count for the checks above ----
 const MAX_BLOCKS = 3;
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -41,7 +57,10 @@ function resultText(block) {
   return '';
 }
 
-/** Tool uses from the main transcript and all subagent transcripts, with their results. */
+/**
+ * Reads the session log (and each subagent's log) and returns every tool call Claude made:
+ * { name: 'Edit' | 'Bash' | 'Agent' ..., input, ts (time), result: { text, isError, ts } }.
+ */
 function loadToolUses(transcriptPath) {
   if (!transcriptPath || !fs.existsSync(transcriptPath)) throw new Error(`transcript not found: ${transcriptPath}`);
   const files = [transcriptPath];
@@ -65,6 +84,7 @@ function loadToolUses(transcriptPath) {
   return [...uses.values()].map((u) => ({ ...u, result: results.get(u.id) || null }));
 }
 
+/** If this tool call changed framework code, returns a short description of it; otherwise null. */
 function codeEditOf(use, root) {
   if (EDIT_TOOLS.has(use.name)) {
     const rel = relPath(root, use.input.file_path || use.input.notebook_path);
@@ -98,6 +118,7 @@ function changedInScope(root) {
   }
 }
 
+/** Runs all Definition-of-Done checks; returns the list of what is still missing (empty = done). */
 function checkDoD(input) {
   const root = projectDir(input);
   const uses = loadToolUses(input.transcript_path);
@@ -144,11 +165,13 @@ function checkDoD(input) {
   return missing;
 }
 
+/** Small temp file that remembers how many times in a row this prompt was blocked. */
 function stateFile(input) {
   const dir = input.scratchpad_dir && fs.existsSync(input.scratchpad_dir) ? input.scratchpad_dir : os.tmpdir();
   return path.join(dir, `dod-stop-${String(input.session_id || 'nosession').replace(/[^\w-]/g, '')}.json`);
 }
 
+// ---- Main: all good → stay silent (Claude stops). Something missing → block, up to MAX_BLOCKS. ----
 run((input) => {
   const missing = checkDoD(input);
   const sf = stateFile(input);

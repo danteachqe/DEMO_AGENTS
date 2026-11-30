@@ -1,6 +1,14 @@
 'use strict';
-// Minimal shell-command splitter for Bash and PowerShell command strings.
-// It is deliberately conservative: when in doubt it produces extra segments, so rules see more.
+// =====================================================================================
+// lib/shell.js — splits a command line into separate commands
+// =====================================================================================
+// A single "command" from Claude can hide several: `npm test && git push`, `a; b | c`,
+// `$(...)`, or `bash -c "git push --force"`. pre-bash.js must check each one, so this file
+// turns the string into a list of commands, each a list of words, e.g.
+//   'cd src && rm -rf pages'  →  [['cd','src'], ['rm','-rf','pages']]
+// Quotes are removed the way a shell would. It is deliberately cautious: when unsure it splits
+// more, so the rules see more, never less.
+// =====================================================================================
 
 const MAX_DEPTH = 3;
 

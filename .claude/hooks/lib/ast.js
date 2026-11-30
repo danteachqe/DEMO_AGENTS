@@ -1,5 +1,21 @@
 'use strict';
-// TypeScript-AST checks shared by hooks, the runner scope check and the CI gate:
+// =====================================================================================
+// lib/ast.js — the "anti-cheat" brain: reads TypeScript code structurally
+// =====================================================================================
+// Instead of comparing text, this parses code with the TypeScript compiler (an "AST" = the code
+// as a tree of statements, calls, strings ...). That lets it answer questions like
+// "does this test still have as many real expect(...) calls as before?" even if formatting changed.
+//
+// WHY IT EXISTS
+//   An AI asked to "make the test pass" could cheat: delete an assertion, add test.skip, wrap the
+//   failure in try/catch, or "fix" the expected value in the data file. These checks catch that.
+//
+// Used by pre-edit.js (before an edit), pipeline/lib/scope.js (after each step) and
+// pipeline/gate.js (on the final pull request).
+//
+// Needs the `typescript` package: run `npm install` in .claude/hooks once.
+//
+// Technical summary:
 //  - test files: per-test assertion counts, test count, and "suspicious" constructs (skip/only/fixme/
 //    fail on anything, try/catch, .catch(), .then(ok, fail), Promise.allSettled, early return,
 //    if(false), aliases of test/expect). Suspicious constructs are compared by source text, so
@@ -162,7 +178,12 @@ function analyzeTests(source, fileName) {
   return out;
 }
 
-/** Anti-cheat comparison of a test file before/after. Returns a list of violation messages. */
+/**
+ * Anti-cheat comparison of a test file before/after. Returns a list of violation messages.
+ * Flags: fewer tests, fewer assertions (in total or in any one test), a test removed/renamed,
+ * a test with zero real assertions, or any newly added suspicious construct (skip, only,
+ * try/catch, .catch(), early return, if(false), aliasing test/expect).
+ */
 function compareTests(oldSrc, newSrc, rel = 'spec') {
   const a = analyzeTests(oldSrc || '', rel);
   const b = analyzeTests(newSrc || '', rel);
@@ -187,6 +208,8 @@ function compareTests(oldSrc, newSrc, rel = 'spec') {
 }
 
 // ---- Page objects ----
+// Helpers to find locator strings (page.locator('...'), getByRole(...) ...) and to check that a
+// Page Object only GREW (pom-builder) or that only selector strings changed (validated heal).
 
 const LOCATOR_CALLS = new Set(['locator', 'getByTestId', 'getByRole', 'getByText', 'getByLabel', 'getByPlaceholder',
   'getByAltText', 'getByTitle', 'frameLocator', '$', '$$']);
@@ -308,6 +331,8 @@ function selectorOnlyDiff(oldSrc, newSrc, rel = 'page') {
 }
 
 // ---- Data files ----
+// Test data is the "expected answer". Changing an existing value to match a wrong result would be
+// cheating, so existing values must stay the same; adding new keys or new files is fine.
 
 /** Existing JSON values (by path) must be unchanged; new keys and array items appended at the end are fine. */
 function jsonAddOnlyViolations(oldSrc, newSrc, rel = 'data') {

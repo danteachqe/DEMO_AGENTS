@@ -1,12 +1,26 @@
 'use strict';
-// Shared helpers for the project's Claude Code hooks.
-// Every hook fails closed: any exception exits 2, which blocks PreToolUse calls and Stop,
-// and feeds the error back to Claude on PostToolUse.
+// =====================================================================================
+// lib/common.js — shared plumbing used by every hook
+// =====================================================================================
+// HOW A HOOK TALKS TO CLAUDE CODE
+//   - Claude Code starts the hook as a separate process and writes a JSON object to its stdin
+//     (tool name, tool input, session id, cwd, permission mode, ...).
+//   - The hook writes its answer as JSON to stdout (or nothing, meaning "no objection").
+//   - Exit code 0 = normal. Exit code 2 = "blocking error".
+//
+// "FAIL CLOSED"
+//   If a hook crashes (bug, missing package, bad input), run() below exits with code 2. That
+//   blocks the action instead of silently allowing it: a broken guard must never become an open door.
+//
+// Also here: path helpers, small git helpers, and the fixed-delay scanner shared by
+// post-delays.js and stop-dod.js.
+// =====================================================================================
 
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
+/** Reads and parses the JSON that Claude Code sends on stdin. */
 function readInput() {
   const raw = fs.readFileSync(0, 'utf8');
   if (!raw.trim()) throw new Error('empty hook input on stdin');
@@ -15,6 +29,7 @@ function readInput() {
   return input;
 }
 
+/** The project root folder (Claude Code sets CLAUDE_PROJECT_DIR for hooks). */
 function projectDir(input) {
   return path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
 }
@@ -49,6 +64,10 @@ function emit(obj) {
   if (obj) process.stdout.write(JSON.stringify(obj));
 }
 
+/**
+ * Builds the answer a PreToolUse hook prints: decision is 'allow' | 'ask' | 'deny', and the
+ * reasons are shown to the user (ask) or to Claude (deny).
+ */
 function preToolDecision(decision, reasons) {
   return {
     hookSpecificOutput: {
@@ -73,6 +92,8 @@ function run(main) {
 }
 
 // ---- Fixed-delay detection (shared by post-delays.js and stop-dod.js) ----
+// Patterns that mean "wait a fixed amount of time". Only code files under tests/ and src/ are
+// scanned, and lines that are only comments are ignored.
 
 const DELAY_PATTERNS = [
   { re: /\bwaitForTimeout\s*\(/, label: 'waitForTimeout()' },
@@ -102,6 +123,7 @@ function findDelays(text) {
   return hits;
 }
 
+/** Every file under `dir` (recursively), skipping node_modules and hidden folders. */
 function walkFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
