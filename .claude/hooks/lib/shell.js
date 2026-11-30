@@ -72,18 +72,40 @@ function splitSegments(cmd) {
   return segments;
 }
 
+// Commands whose quoted arguments are only ever text to search for, never run. (rg, ag and ack are
+// left out on purpose: --pre / --pager run a program.)
+const SEARCH_COMMANDS = /^(grep|egrep|fgrep|findstr|select-string|sls)(\.exe)?$/;
+// git options whose value is a message or a search pattern, never run.
+const GIT_TEXT_OPTS = new Set(['-m', '--message', '--grep', '-S', '-G', '--author', '--committer', '--format', '--pretty']);
+
+/**
+ * True if seg[idx] is plain text that cannot run: a grep/rg pattern, or a git commit message /
+ * log search value (`-m "..."`, `-am "..."`, `--message=...`). Such tokens are not re-split, so
+ * `grep "git push"` or `git commit -m "block git push"` is not mistaken for a push.
+ */
+function isTextToken(seg, idx) {
+  // "$(...)", `...`, <(...) and >(...) run even inside double quotes: always re-split those.
+  if (/\$\(|`|[<>]\(/.test(seg[idx])) return false;
+  const cmd = baseName(seg[0] || '');
+  if (SEARCH_COMMANDS.test(cmd)) return true;
+  if (!/^git(\.exe)?$/.test(cmd)) return false;
+  const prev = seg[idx - 1] || '';
+  return GIT_TEXT_OPTS.has(prev) || /^-[A-Za-z]*m$/.test(prev) || /^--(message|grep|format|pretty)=/.test(seg[idx]);
+}
+
 /**
  * All segments of a command, including commands nested in quoted strings
- * (e.g. bash -c "git push", powershell -Command "...").
+ * (e.g. bash -c "git push", powershell -Command "..."). Quoted search patterns and commit
+ * messages are left alone (see isTextToken).
  */
 function allSegments(cmd, depth = 0) {
   const out = [];
   for (const seg of splitSegments(String(cmd || ''))) {
     out.push(seg);
     if (depth >= MAX_DEPTH) continue;
-    for (const t of seg) {
-      if (/\s/.test(t)) out.push(...allSegments(t, depth + 1));
-    }
+    seg.forEach((t, idx) => {
+      if (/\s/.test(t) && !isTextToken(seg, idx)) out.push(...allSegments(t, depth + 1));
+    });
   }
   return out;
 }

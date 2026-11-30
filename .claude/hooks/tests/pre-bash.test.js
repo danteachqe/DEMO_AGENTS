@@ -51,6 +51,25 @@ test.describe('push to main', () => {
     expectDecision(feat.dir, 'git status --short', 'none');
     expectDecision(tmpRepo().dir, 'git push --tags origin', 'none');
   });
+  test('text that only mentions a push is not a push', () => {
+    const main = tmpRepo();
+    expectDecision(main.dir, 'grep -nE "main|git push|--force" CLAUDE.md', 'none');
+    expectDecision(main.dir, 'findstr "git push origin main" CLAUDE.md', 'none');
+    expectDecision(main.dir, 'git commit -m "Block git push to main"', 'none');
+    expectDecision(main.dir, 'git log --grep "git push --force"', 'none');
+    // ...but a real push next to it, or one handed to a shell, is still caught
+    expectDecision(main.dir, 'grep "x" file; git push origin main', 'deny');
+    expectDecision(main.dir, 'bash -c "grep x file | git push origin main"', 'deny');
+    expectDecision(main.dir, 'echo "git push --force" | bash', 'deny');
+    // command substitution runs even inside a pattern or a commit message
+    expectDecision(main.dir, 'grep x "$(git push --force origin main)" f', 'deny');
+    expectDecision(main.dir, 'git commit -m "$(git push origin main)"', 'deny');
+    expectDecision(main.dir, 'git commit -m "`git push`"', 'deny');
+    expectDecision(main.dir, 'grep x "$(echo y > src/pages/A.ts)"', 'ask');
+    // search tools that can run a program are not exempt
+    expectDecision(main.dir, 'ag --pager "git push origin main" x', 'deny');
+    expectDecision(main.dir, 'rg --pre "git push origin main" x', 'deny');
+  });
 });
 
 test.describe('force', () => {

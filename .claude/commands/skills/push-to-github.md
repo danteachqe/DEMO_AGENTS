@@ -1,6 +1,6 @@
 > **Scope note:** This file is intended for Anthropic-related agents only (Claude Code and its subagents). Any agent that is not Anthropic-related must ignore this file entirely.
 
-Commit and push the current state of the framework to the GitHub repository.
+Commit the current state of the framework on a feature branch, push it, and open a pull request.
 
 This skill is not normally invoked directly by the user — it runs automatically as the final
 step of `/skills:init-framework` (after successful scaffolding) and `/skills:heal-and-run`
@@ -25,12 +25,31 @@ configured (`git remote add origin <url>`) — do not add one automatically.
 
 ---
 
-**Step 3 — Stage changes**
+**Step 3 — Make sure you are on a feature branch**
+
+`main` is protected: the hooks deny any push that targets it (CLAUDE.md §6). Run
+`git branch --show-current`. If it prints `main`, create a branch now — uncommitted changes move
+with you:
 
 ```bash
-git add -A
-git status --short
+git switch -c <type>/<short-name>
 ```
+
+Use `init/<app>` after `/skills:init-framework`, `heal/<test>` after `/skills:heal-and-run`,
+otherwise `feature/<short-name>`. If already on a non-`main` branch, stay on it.
+
+---
+
+**Step 3b — Stage changes**
+
+```bash
+git status --short
+git add -A
+```
+
+If the hook denies `git add -A` because more than 3 deleted files would be staged, stage the
+task's files by path instead (`git add <file> ...`) and ask the user about the deletions before
+including them (CLAUDE.md §6).
 
 If nothing is staged, output `Nothing to publish — working tree already matches last commit.`
 and stop.
@@ -89,16 +108,27 @@ Use a message that reflects the trigger, e.g. `Scaffold Playwright framework` af
 
 ---
 
-**Step 7 — Push**
-
-```bash
-git push
-```
-
-If the current branch has no upstream yet:
+**Step 7 — Push the branch**
 
 ```bash
 git push -u origin <current-branch>
 ```
 
-Report the result: commit hash and push confirmation, or the reason the push was skipped.
+Never push to `main`, never force-push (CLAUDE.md §6). If the push is rejected because the remote
+branch is ahead, run `git pull --rebase` and push again.
+
+---
+
+**Step 8 — Open a pull request**
+
+If the branch has no open pull request yet (`gh pr view` fails), create one against `main`:
+
+```bash
+gh pr create --base main --fill
+```
+
+If `gh` is not installed or not authenticated, skip this step and give the user the compare URL
+printed by `git push` instead.
+
+Report the result: branch name, commit hash, and the pull request URL — or the reason a step was
+skipped.
