@@ -29,7 +29,7 @@ Hooks are wired up in `.claude/settings.json`; Claude cannot skip them.
 | `pre-bash.js` | before a shell command | Blocks push to main, force push, skipping git hooks, committing secrets/reports, mass deletions. Asks you before anything that may change `src/pages/` (selectors). |
 | `pre-edit.js` | before a file edit | `src/pages/` edits need your OK (new Page Object files are allowed). Pipeline agents may only write their own paths; anti-cheat on tests, add-only on data. |
 | `post-delays.js` | after a file edit | Tells Claude to remove fixed waits (`waitForTimeout`, `sleep`, ...) from `tests/`, `src/`. |
-| `stop-dod.js` | when Claude wants to stop | Definition of Done: after code changes, a reviewer must have run and tests must have produced results; no fixed waits; no temp heal files. Max 3 blocks, then it lets Claude stop with a warning. |
+| `stop-dod.js` | when Claude wants to stop | Simple Definition of Done, checked on disk only: no temp heal files left, no fixed waits in `src/` or `tests/`. Max 3 blocks, then it lets Claude stop with a warning. (Reviewer and test runs are CLAUDE.md rules, not checked here.) |
 
 Decision summary: **silence = allowed · ask = you decide · deny = blocked**.
 In **headless** runs (CI or `PIPELINE_HEADLESS=1`, `--permission-mode dontAsk`) nobody can answer,

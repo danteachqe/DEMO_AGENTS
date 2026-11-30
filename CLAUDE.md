@@ -205,7 +205,9 @@ A task is complete only when:
 4. Temporary files are removed and nothing from §6's "never commit" list is staged.
 5. Changes are pushed when the workflow calls for it (§3 Publishing).
 
-Items 2–4 are enforced by the Stop hook (`.claude/hooks/stop-dod.js`). The git rules in §6 are
+The Stop hook (`.claude/hooks/stop-dod.js`) enforces only what it can see on disk: no temporary
+heal files left behind and no fixed delays in `src/` or `tests/`. Items 2 and 3 (reviewers ran,
+tests ran) are your responsibility under these rules; CI runs the tests on every pull request. The git rules in §6 are
 enforced by `.claude/hooks/pre-bash.js` plus deny rules in `.claude/settings.json`.
 
 Pipeline agents' write and shell permissions live in one table, `.claude/hooks/lib/policy.js`.
