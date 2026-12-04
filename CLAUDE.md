@@ -115,7 +115,7 @@ Skills are defined in `.claude/commands/skills/`.
 3. Before/after app changes → `/skills:heal-and-run <test>` (verify selectors → run → fix → re-run)
 4. Audit only → `/skills:review-tests <path>`
 5. Publish → `/skills:push-to-github` (runs automatically at the end of steps 1 and 3)
-
+ /ignore this
 If a request maps to one of these skills, invoke the skill rather than doing the work ad hoc.
 
 ### Publishing
