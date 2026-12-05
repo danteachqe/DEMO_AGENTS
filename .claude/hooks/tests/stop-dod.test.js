@@ -1,5 +1,18 @@
 'use strict';
-// Stop hook (simple DoD): blocks only for leftover heal files and fixed delays on disk.
+// =====================================================================================
+// tests/stop-dod.test.js — TESTS FOR stop-dod.js (Definition of Done)
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Proves that Claude cannot finish while leaving heal files or fixed waits behind, and is
+//   never blocked for anything else.
+//
+// WHAT IS CHECKED
+//   1. A clean project → Claude may stop (no review or test run is required by this hook).
+//   2. Leftover _heal_probe.ts / _heal_snapshot*.html → blocked.
+//   3. Fixed waits in src/ or tests/ → blocked; comments and other folders are ignored.
+//   4. Blocks at most 3 times per prompt, then lets Claude stop with a warning.
+//   5. Bad input → fails closed.
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runHook, tmpDir, writeFile } = require('./helpers');

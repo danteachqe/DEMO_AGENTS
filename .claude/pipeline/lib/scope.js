@@ -1,36 +1,32 @@
 'use strict';
 // =====================================================================================
-// lib/scope.js — the "referee" of the unattended pipeline
+// lib/scope.js — REFEREE: "if an agent breaks a rule, its whole step is undone"
 // =====================================================================================
-// IN PLAIN ENGLISH
-//   Hooks can be fooled in theory (a clever shell command, test code that writes files ...).
-//   So the pipeline doesn't just trust them. It works like a referee with a photo:
-//     1. snapshot()  – before an agent's step: "take a photo" of the repo (commit, branch, git internals)
-//     2. the agent does its work
-//     3. enforce()   – after the step: compare the repo to the photo. Every changed file is checked
-//                      against that agent's row in hooks/lib/policy.js (allowed paths, add-only,
-//                      anti-cheat, data add-only).
-//     4. If anything is wrong, revertStep() puts EVERY file back exactly as in the photo,
-//        so a bad step leaves no trace. How the change was made doesn't matter.
-//   If git's own internals were touched (.git/config, hooks, refs ...), the result is marked
-//   "compromised" and the runner must throw the folder away and start from a fresh clone.
+// THE IDEA IN ONE SENTENCE
+//   Before each agent step it notes the current commit (the "photo"); after the step it compares
+//   every file with that commit, and if ANY rule is broken it puts all files back as in that commit.
+//   So the project must be committed (clean) before a step: uncommitted work would be undone too.
 //
-// USE (from the runner):
+// THE RULES (checked after every step of the unattended pipeline)
+//   1. The agent may change only the files its row in hooks/lib/policy.js allows.
+//        test-writer edits tests/login.spec.ts      → OK
+//        test-writer edits src/pages/HomePage.ts    → whole step UNDONE
+//   2. Protected files (CLAUDE.md, .claude/, config/, package.json ...) may not change → UNDONE
+//   3. pom-builder may only ADD code to Page Objects                                 → else UNDONE
+//   4. test-writer: tests may not get weaker (anti-cheat), data values may not change → else UNDONE
+//   5. If git's own internals changed (.git/config, git hooks, branches/refs ...), the folder can
+//      no longer be trusted: the result is "compromised" and the runner must start again from a
+//      fresh clone.
+//
+// WHY IT EXISTS: hooks only see the tools (Edit, Bash); a clever shell command or test code could
+// still change files behind their back. This check looks at the files on disk, so HOW the change
+// was made doesn't matter. It is the real authority; the hooks are only early warnings.
+//
+// USE (from the pipeline runner, not built yet):
 //   const snap = snapshot(root);
 //   ...run agent...
 //   const r = enforce({ root, agent: 'test-writer', snapshot: snap });
-//   if (!r.ok) { /* step was reverted; r.violations says why; if r.compromised, re-clone */ }
-//
-// Technical details:
-// The authority on what an agent step changed. Before every step the runner takes snapshot();
-// after it, enforce(): it diffs the working tree against the snapshot's commit, checks every change
-// against the agent's policy (paths, add-only, anti-cheat, data add-only), and on any violation
-// reverts the whole step. It doesn't matter whether the change came from Edit, a shell trick, git,
-// or test code run by Playwright.
-//
-// It also compares git internals (refs, config, hooks, info/exclude, skip-worktree/assume-unchanged
-// flags). Those can't be trusted after a change, so the result is marked `compromised`: the runner
-// must discard the workspace and continue from a fresh clone.
+//   if (!r.ok) { /* step was undone; r.violations says why; if r.compromised, re-clone */ }
 
 const fs = require('fs');
 const path = require('path');

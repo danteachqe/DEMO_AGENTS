@@ -1,4 +1,16 @@
 'use strict';
+// =====================================================================================
+// pipeline/tests/scope.test.js — TESTS FOR pipeline/lib/scope.js (the referee)
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Proves that an agent step that breaks a rule is undone completely, and an honest step is kept.
+//
+// WHAT IS CHECKED
+//   1. A step that follows the rules → passes and its changes stay.
+//   2. Generated folders (runs/, test-results/, node_modules/) do not count as changes.
+//   3. One bad file → the WHOLE step is undone, including the files that were allowed.
+//   4. Also caught: git-ignored files, protected files, new commits and branch switches.
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

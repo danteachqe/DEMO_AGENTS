@@ -1,17 +1,29 @@
 'use strict';
 // =====================================================================================
-// lib/writes.js — "could this shell command change files in a protected folder?"
+// lib/writes.js — SHELL SIDE DOOR: "the shell may not change selectors without asking you"
 // =====================================================================================
-// pre-edit.js guards the Edit/Write tools, but Claude could also change a file with the shell
-// (`sed -i`, `echo > file`, `rm`, `git checkout -- file`). This file closes that side door.
+// THE IDEA IN ONE SENTENCE
+//   pre-edit.js stops Claude from editing src/pages/ with the Edit tool; this file stops it from
+//   doing the same thing through a shell command. If a command MIGHT change src/pages/,
+//   pre-bash.js asks you first.
 //
-// Two checks:
-//   segmentMayWrite()      – the command names the protected path AND is not a known read-only
-//                            command (cat, grep, ls, git status, ...) or redirects output into it.
-//   protectedDirTargets()  – catches commands that hit the folder WITHOUT naming it:
-//                            `rm -rf src` (a parent), `rm -rf *`, `cd src && rm -rf pages`,
-//                            `git -C src clean -fd`, `git reset --hard` (whole tree).
-// Both answer "maybe writes"; pre-bash.js turns that into an "ask" for the user.
+// THE RULES — a command "may change src/pages/" when:
+//   1. It names src/pages and is not a read-only command.
+//        cat src/pages/HomePage.ts                 → fine (only reads)
+//        sed -i 's/a/b/' src/pages/HomePage.ts     → ASK  (-i edits the file)
+//        rm src/pages/HomePage.ts                  → ASK
+//        echo x > src/pages/HomePage.ts            → ASK  (output redirected into it)
+//        node -e "...src/pages..."                 → ASK  (inline code that names it)
+//   2. It hits src/pages WITHOUT naming it, by targeting a parent folder or a wildcard:
+//        rm -rf src     rm -rf .     rm -rf *      → ASK
+//        cd src && rm -rf pages                    → ASK  (cd is followed)
+//        git -C src clean -fd                      → ASK
+//        git reset --hard / git clean / git stash  → ASK  (they rewrite the whole folder tree)
+//   Never counted: read-only commands (cat, grep, ls, git status/diff/log, ...), `npx playwright`
+//   and `npx tsc`. mkdir on a parent folder (mkdir src) is fine, but `mkdir src/pages/x` still asks.
+//   git add/commit are checked by pre-bash.js's own rules.
+//
+//   It is deliberately cautious: when unsure it says "may change", so you get asked.
 // =====================================================================================
 
 const path = require('path');

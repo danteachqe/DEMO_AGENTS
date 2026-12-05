@@ -1,4 +1,17 @@
 'use strict';
+// =====================================================================================
+// pipeline/tests/gate.test.js — TESTS FOR pipeline/gate.js (final PR check)
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Proves that the final check lets honest pull requests through and stops the ones that
+//   weaken tests or touch protected files.
+//
+// WHAT IS CHECKED
+//   1. A clean pull request → passes (exit 0).
+//   2. Removed expects, skip/only tests, deleted spec files → fails (exit 1).
+//   3. Changes to protected files → fail, unless --trusted-author is given.
+//   4. --json saves the report; if the gate itself breaks it fails closed (exit 2).
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

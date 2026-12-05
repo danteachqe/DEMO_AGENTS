@@ -1,29 +1,41 @@
 'use strict';
 // =====================================================================================
-// lib/ast.js — the "anti-cheat" brain: reads TypeScript code structurally
+// lib/ast.js — ANTI-CHEAT: "you may not make a test pass by weakening it"
 // =====================================================================================
-// Instead of comparing text, this parses code with the TypeScript compiler (an "AST" = the code
-// as a tree of statements, calls, strings ...). That lets it answer questions like
-// "does this test still have as many real expect(...) calls as before?" even if formatting changed.
+// THE IDEA IN ONE SENTENCE
+//   When a test fails, the fix must be in the app code or the selectors, not in the test.
+//   This file compares a file BEFORE and AFTER an edit and reports anything that makes a test
+//   weaker. pre-edit.js then blocks the edit (in the pipeline / headless runs).
 //
-// WHY IT EXISTS
-//   An AI asked to "make the test pass" could cheat: delete an assertion, add test.skip, wrap the
-//   failure in try/catch, or "fix" the expected value in the data file. These checks catch that.
+// RULES FOR TEST FILES (tests/*.spec.ts) — compareTests()
+//   1. You may not delete a test.                    3 tests before, 2 after          → blocked
+//   2. You may not rename a test.                    "login works" → "login ok"       → blocked
+//   3. You may not remove an expect(...).            a test had 4 expects, now 3      → blocked
+//   4. Every test must have at least one real expect.  a new test with no expect     → blocked
+//      Fake expects do not count: expect(true).toBe(true), expect(x).toBe(x).
+//   5. You may not ADD anything that hides a failure:
+//        test.skip / test.only / test.fixme / test.fail    → the test no longer really runs
+//        try { ... } catch                                  → the error is swallowed
+//        .catch(...)  .then(ok, fail)  Promise.allSettled   → the error is swallowed
+//        return inside a test                               → the rest of the test is skipped
+//        if (false) { ... }                                 → the code never runs
+//        const t = test / const e = expect                  → hides calls from these checks
+//      Constructs that were already there before the edit are allowed to stay.
 //
-// Used by pre-edit.js (before an edit), pipeline/lib/scope.js (after each step) and
-// pipeline/gate.js (on the final pull request).
+// RULE FOR PAGE OBJECTS (src/pages/*.ts, pom-builder agent) — addOnlyViolations()
+//   6. You may only ADD new code. Every existing locator, method, property and constructor line
+//      must stay the same (spacing/formatting and imports may change). Changing a selector goes through the runner's validated heal instead,
+//      where selectorOnlyDiff() checks that ONLY selector strings changed.
 //
-// Needs the `typescript` package: run `npm install` in .claude/hooks once.
+// RULE FOR TEST DATA (data/*.json) — jsonAddOnlyViolations()
+//   7. You may only ADD new keys or files. Existing values are the "expected answers":
+//      "price": "200.00" → "price": "250.00"   → blocked (changing the answer to match the bug)
+//      adding "newField": "x"                  → allowed
 //
-// Technical summary:
-//  - test files: per-test assertion counts, test count, and "suspicious" constructs (skip/only/fixme/
-//    fail on anything, try/catch, .catch(), .then(ok, fail), Promise.allSettled, early return,
-//    if(false), aliases of test/expect). Suspicious constructs are compared by source text, so
-//    swapping one for another is still caught.
-//  - page objects: add-only check (existing members unchanged), selector-only diffs, locator strings.
-//  - data JSON: add-only check (existing values unchanged).
-// Requires the project's `typescript` package; if it's missing, callers crash and fail closed.
-// Counting is a heuristic backstop; the reviewer agent judges assertion quality.
+// HOW (only if you care): the code is parsed with the TypeScript compiler, so formatting or
+// whitespace changes don't matter. It needs the `typescript` package (`npm install` in
+// .claude/hooks; the project's copy is used as a fallback). If it is missing, the hook crashes
+// and the edit is blocked. Used by pre-edit.js, pipeline/lib/scope.js and pipeline/gate.js.
 
 const path = require('path');
 

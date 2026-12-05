@@ -1,34 +1,27 @@
 #!/usr/bin/env node
 'use strict';
 // =====================================================================================
-// gate.js — the "pipeline gate": last check before a change can be merged
+// gate.js — FINAL GATE: "a pull request may not weaken tests or touch protected files"
 // =====================================================================================
-// WHAT IT IS
-//   A normal command-line script (not a Claude hook). It looks at everything your branch changed
-//   compared to main — the same diff a pull request shows — and fails if the change looks like
-//   cheating or touches files it shouldn't.
+// THE IDEA IN ONE SENTENCE
+//   The last check before merging: it looks at everything the branch changed compared to main
+//   (the same diff a pull request shows) and fails if the change cheats or touches files it shouldn't.
 //
-// WHO RUNS IT
-//   - the unattended pipeline runner, before it publishes its branch
-//   - CI (GitHub Actions) on every pull request, as a required check
-//   - you, by hand:   node .claude/pipeline/gate.js
+// THE RULES
+//   1. Tests may not get weaker (same anti-cheat as lib/ast.js), in tests/**/*.spec|test.*:
+//        no test deleted or renamed, no expect(...) removed, every test has a real expect,
+//        no new skip / only / fixme / fail / try-catch / .catch() / early return / if (false).
+//   2. Protected files may not change (.claude/, .github/, CLAUDE.md, config/, package.json ...,
+//      full list in hooks/lib/policy.js).
+//   3. Existing values in data/*.json may not change; new keys and files are fine.
+//   Rules 2 and 3 are skipped with --trusted-author (meant for the repo owner's own PRs).
 //
-// RESULT (exit code)
-//   0 = pass,  1 = violations found (listed in the JSON output),  2 = the gate itself broke
-//   (treated as a failure: "fail closed").
+// RESULT (exit code): 0 = pass · 1 = rules broken (listed in the JSON output) ·
+//   2 = the gate itself broke → treated as a failure (fail closed).
 //
-// Options: --base <ref> (default origin/main), --json <file> (also save the report),
-//          --trusted-author (repo owner's own PRs may change protected files and data values).
-//
-// Technical summary: compares HEAD with the merge-base of --base (default origin/main):
-//   - test files (tests/**/*.{spec,test}.*): no drop in assertions per test, total assertions or
-//     test count; no test without a real assertion; no new skip/only/fixme/fail, try/catch,
-//     .catch(), early return, if(false), aliases of test/expect
-//   - unless --trusted-author (CI sets it only for PRs by the repo owner):
-//     no changes to protected paths (.claude/, .github/, CLAUDE.md, config, ...), and existing
-//     values in data/*.json unchanged
-// Usage: node .claude/pipeline/gate.js [--base origin/main] [--trusted-author] [--json <file>]
-// Exit 0 = pass, 1 = violations, 2 = gate error (fail closed).
+// HOW TO RUN IT: by hand for now — the pipeline runner and CI (.github/workflows) are not built yet.
+//   node .claude/pipeline/gate.js [--base origin/main] [--trusted-author] [--json <file>]
+//   --base: branch to compare with (default origin/main) · --json: also save the report to a file
 
 const fs = require('fs');
 const { execFileSync } = require('child_process');

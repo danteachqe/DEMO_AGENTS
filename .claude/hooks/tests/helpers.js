@@ -1,4 +1,19 @@
 'use strict';
+// =====================================================================================
+// tests/helpers.js — TEST TOOLBOX (not a test itself)
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Small helpers shared by all test files, so each test can start a hook the way Claude Code
+//   does and read its answer.
+//
+// WHAT IS IN HERE
+//   runHook(script, json)  – starts a hook and sends it JSON, exactly like Claude Code would
+//   decision(result)       – reads the answer: "deny", "ask", "none" (= allowed) or "crash"
+//   reasonOf(result)       – the reason text the hook gave
+//   tmpDir / tmpRepo       – an empty temp folder / a temp git repo to test in
+//   frameworkRepo          – a temp copy of the mini framework project from tests/fixtures/
+//   writeFile              – creates a file (and its folders) inside a temp project
+// =====================================================================================
 const { spawnSync, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');

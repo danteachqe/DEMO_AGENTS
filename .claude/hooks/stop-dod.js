@@ -1,20 +1,28 @@
 #!/usr/bin/env node
 'use strict';
 // =====================================================================================
-// stop-dod.js — the "Definition of Done" checker (simple version)
+// stop-dod.js — DEFINITION OF DONE: "don't say you're finished while leaving a mess"
 // =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Before Claude ends its reply, it checks that no temporary heal files are left behind and no
+//   fixed waits remain in the code; if there are, Claude must clean up first.
+//
 // WHEN IT RUNS
 //   Every time Claude is about to finish its reply and hand control back to you
-//   (registered under Stop in .claude/settings.json).
+//   (settings.json → Stop).
 //
-// WHAT IT CHECKS — only things it can SEE ON DISK, so it never guesses:
-//   1. no temporary heal files left in the project root (_heal_probe.ts, _heal_snapshot*.html)
-//   2. no fixed delays (waitForTimeout, setTimeout, sleep, pace, timers/promises) in code
-//      under src/ or tests/
+// THE RULES — checked only ON DISK, so it never guesses
+//   R1  No temporary heal files in the project root: _heal_probe.ts, _heal_snapshot*.html
+//       → delete them.
+//   R2  No fixed delays in code under src/ or tests/: waitForTimeout(, setTimeout(, sleep(,
+//       pace(, timers/promises imports (same scan as post-delays.js) → replace with waitFor* /
+//       web-first assertions.
+//   Result: all good → silent, Claude stops. Otherwise the stop is BLOCKED and Claude gets the list.
+//   After 3 blocks in a row for the same prompt, the stop is allowed with a "DoD NOT MET" warning.
 //
 // WHAT IT DOES NOT CHECK
 //   Whether the reviewer agent ran or whether the tests ran. Those are CLAUDE.md rules
-//   (§5 and §9) and CI runs the tests on every pull request. Checking them here meant reading
+//   (§5 and §9); tests are run by hand until CI exists. Checking them here meant reading
 //   the session log, which caused false blocks.
 //
 // IF SOMETHING IS WRONG

@@ -1,13 +1,21 @@
 'use strict';
 // =====================================================================================
-// lib/shell.js — splits a command line into separate commands
+// lib/shell.js — SPLITTER: "a forbidden command can't hide inside another one"
 // =====================================================================================
-// A single "command" from Claude can hide several: `npm test && git push`, `a; b | c`,
-// `$(...)`, or `bash -c "git push --force"`. pre-bash.js must check each one, so this file
-// turns the string into a list of commands, each a list of words, e.g.
-//   'cd src && rm -rf pages'  →  [['cd','src'], ['rm','-rf','pages']]
-// Quotes are removed the way a shell would. It is deliberately cautious: when unsure it splits
-// more, so the rules see more, never less.
+// THE IDEA IN ONE SENTENCE
+//   One line of shell can contain several commands; this splits them so pre-bash.js checks
+//   EACH one, and a forbidden command can't slip through behind an innocent one.
+//
+// NO RULES OF ITS OWN — it only splits. Examples:
+//   npm test && git push origin main     → "npm test" + "git push origin main"  (2nd is blocked)
+//   echo ok; git push --force            → "echo ok" + "git push --force"       (2nd is blocked)
+//   bash -c "git push --force"           → the command inside the quotes is checked too
+//   echo $(git push --force)             → the command inside $( ) is checked too
+//   cd src && rm -rf pages               → "cd src" + "rm -rf pages"
+//
+// It removes quotes the way a real shell would, and when in doubt it splits MORE, so the rules
+// see more. Exception: quoted search patterns (grep, findstr, Select-String) and commit messages
+// (git -m "...") are plain text and are not split, so `git commit -m "fix; push"` is one command.
 // =====================================================================================
 
 const MAX_DEPTH = 3;

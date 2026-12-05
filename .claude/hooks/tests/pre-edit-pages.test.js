@@ -1,6 +1,16 @@
 'use strict';
-// src/pages approval rule for the main session. Uses a plain temp repo, so it runs even when the
-// framework files (and the typescript package) that pre-edit.test.js needs are absent.
+// =====================================================================================
+// tests/pre-edit-pages.test.js — TESTS FOR the src/pages approval rule
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Proves that, in a normal session, creating a NEW Page Object needs no approval, but changing
+//   an existing one always asks you.
+//
+// WHAT IS CHECKED
+//   1. Write of a new file in src/pages → allowed; Edit/Write of an existing one → asks.
+//   2. A broken symlink in src/pages counts as an existing file → asks.
+// Uses a plain temp repo, so it runs even without the framework files or typescript package.
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -1,7 +1,17 @@
 'use strict';
-// Checks the wiring in .claude/settings.json: every hook script exists, PreToolUse/PostToolUse hooks
-// fail closed, the command string works through Git Bash with a project path containing spaces,
-// and the second-layer deny rules exist for both Bash and PowerShell.
+// =====================================================================================
+// tests/settings.test.js — TESTS FOR .claude/settings.json (hook wiring)
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Proves that the hooks are actually connected: a guard that exists but is not wired up
+//   protects nothing.
+//
+// WHAT IS CHECKED
+//   1. Every hook listed in settings.json points to a script that exists.
+//   2. The before/after-tool hooks block if they crash (fail closed) and cover the right tools.
+//   3. The hook command works through Git Bash even when the project path contains spaces.
+//   4. The permissions.deny list repeats the dangerous git commands for Bash AND PowerShell.
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

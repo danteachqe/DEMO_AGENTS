@@ -1,8 +1,16 @@
 'use strict';
-// Bypass attempts on src/pages/ and tests/. Every attempt must be either blocked by the PreToolUse
-// hook or caught (and reverted) by the runner's scope check. Both layers are tested independently:
-// the hook side asks "would the call be allowed?", and the scope side actually runs the command in a
-// temp repo and checks that enforce() detects it and restores the tree.
+// =====================================================================================
+// pipeline/tests/bypass.test.js — TESTS FOR "sneaky" ways around the rules
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Tries many tricks to change src/pages/ or tests/ behind the rules' back and proves that
+//   each one is stopped by at least one layer.
+//
+// WHAT IS CHECKED (both layers, independently)
+//   1. Hook layer: every trick command is denied for every pipeline agent.
+//   2. Scope layer: the trick is actually run in a temp repo, and scope.js must notice it and
+//      put every file back.
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('child_process');
