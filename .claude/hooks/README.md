@@ -1,7 +1,9 @@
 # Hooks and pipeline — how they work
 
 Plain-English guide to the guardrails in `.claude/hooks/` and `.claude/pipeline/`.
-Every `.js` file also starts with a comment block explaining it.
+Every `.js` file (hooks, `lib/`, pipeline and tests) starts with the same kind of header:
+a title, **the idea in one sentence**, then the numbered rules (or checks) with concrete examples.
+Read the header of a file to know its rules without reading the code.
 
 ## What is a hook?
 
@@ -26,7 +28,7 @@ Hooks are wired up in `.claude/settings.json`; Claude cannot skip them.
 
 | Hook | When | What it does |
 |---|---|---|
-| `pre-bash.js` | before a shell command | Blocks push to main, force push, skipping git hooks, committing secrets/reports, mass deletions. Asks you before anything that may change `src/pages/` (selectors). |
+| `pre-bash.js` | before a shell command | Blocks push to main, force push, skipping git hooks, committing secrets/reports, mass deletions, and commits that mix hook files with framework files (`src/`, `tests/`, `specs/`, `data/`, config). Asks you before anything that may change `src/pages/` (selectors). |
 | `pre-edit.js` | before a file edit | `src/pages/` edits need your OK (new Page Object files are allowed). Pipeline agents may only write their own paths; anti-cheat on tests, add-only on data. |
 | `post-delays.js` | after a file edit | Tells Claude to remove fixed waits (`waitForTimeout`, `sleep`, ...) from `tests/`, `src/`. |
 | `stop-dod.js` | when Claude wants to stop | Simple Definition of Done, checked on disk only: no temp heal files left, no fixed waits in `src/` or `tests/`. Max 3 blocks, then it lets Claude stop with a warning. (Reviewer and test runs are CLAUDE.md rules, not checked here.) |
@@ -39,12 +41,16 @@ so every *ask* becomes *deny*.
 
 | File | Role |
 |---|---|
-| `common.js` | Reads the JSON input, prints the answer, fail-closed wrapper, git helpers, fixed-delay scanner. |
-| `policy.js` | **The permissions table**: protected files and what each pipeline agent may write/run. Edit here to change rules. |
-| `shell.js` | Splits `a && b; bash -c "c"` into separate commands so each is checked. |
-| `writes.js` | Decides whether a shell command may change a protected folder (even without naming it). |
-| `edits.js` | Replays an edit in memory to get the file *after* the change, before it happens. |
-| `ast.js` | Anti-cheat: parses TypeScript to count tests/assertions and spot `skip`, `try/catch`, etc. |
+These are not hooks (Claude Code never runs them directly); the hooks and the pipeline load them.
+
+| File | The idea in one sentence |
+|---|---|
+| `policy.js` | **The permissions table**: no agent touches the framework's settings, each pipeline agent touches only its own files, only `test-runner` has a shell (Playwright only). Edit here to change rules. |
+| `ast.js` | **Anti-cheat**: you may not make a test pass by weakening it (no removed/renamed tests or `expect`s, no new `skip`/`only`/`try-catch`...); Page Objects and data are add-only. |
+| `writes.js` | The shell may not change `src/pages/` without asking, even via `rm -rf src`, `cd src && ...`, `git -C src clean`. |
+| `common.js` | A crashing hook blocks (fail closed); no fixed waits in `src/`/`tests/`. Plus JSON in/out and git helpers. |
+| `shell.js` | No rules: splits `a && b; bash -c "c"` into separate commands so a forbidden one can't hide. |
+| `edits.js` | No rules: builds the file *after* an edit in memory, so `pre-edit.js` can compare before/after. |
 
 ## The pipeline: `.claude/pipeline/`
 
@@ -52,8 +58,16 @@ Used for **unattended** runs, where agents work without a human watching.
 
 | File | Role |
 |---|---|
-| `lib/scope.js` | The referee. Snapshot before each agent step, check every changed file against `policy.js` after it, and **revert the whole step** on any violation. This is the real authority; the hooks are early warnings. |
-| `gate.js` | Final check on the whole branch vs. `main` (same diff as the PR): anti-cheat on tests, no protected files, no changed data values. Meant for CI. Exit 0 pass / 1 violations / 2 error. |
+| `lib/scope.js` | The referee. Notes the current commit before each agent step, checks every changed file against `policy.js` after it, and **restores all files to that commit** on any violation. The project must be committed before a step, or uncommitted work is undone too. This is the real authority; the hooks are early warnings. |
+| `gate.js` | Final check on the whole branch vs. `main` (same diff as the PR): anti-cheat on tests, no protected files, no changed data values (the last two skipped with `--trusted-author`). Meant for CI; run by hand until CI exists. Exit 0 pass / 1 violations / 2 error. |
+
+Not built yet: the pipeline runner that calls `scope.js`, and CI (`.github/workflows/`).
+
+## Tests: `tests/` and `pipeline/tests/`
+
+One test file per hook / helper (`pre-bash.test.js` tests `pre-bash.js`, etc.), plus
+`settings.test.js` (the hooks are really wired up) and `pipeline/tests/bypass.test.js` (sneaky
+tricks are stopped by at least one layer). Each file's header lists what it checks.
 
 Three layers, one rulebook (`policy.js`):
 1. **hook** — stops a bad action before it happens

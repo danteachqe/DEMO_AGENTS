@@ -1,18 +1,26 @@
 #!/usr/bin/env node
 'use strict';
 // =====================================================================================
-// post-delays.js — the "no fixed waits" checker
+// post-delays.js — NO FIXED WAITS: "tests wait for things, never for a number of seconds"
 // =====================================================================================
-// WHEN IT RUNS
-//   AFTER every Edit / Write / MultiEdit (registered under PostToolUse in .claude/settings.json).
-//   The edit has already been saved; this hook cannot undo it.
+// THE IDEA IN ONE SENTENCE
+//   After every edit, if the file now contains a fixed wait like waitForTimeout(2000), Claude is
+//   told to remove it and use a real wait (waitFor* / expect) instead.
 //
-// WHAT IT DOES
-//   If the edited file is code under tests/ or src/, it scans it for fixed delays:
-//   waitForTimeout(), setTimeout(), sleep(), pace(), or an import of timers/promises.
-//   If it finds any, it sends Claude a message listing file:line and the rule
-//   ("use waitFor* / web-first assertions; demo pacing is slowMo via STEP_DELAY"),
-//   so Claude removes them in its next step. Otherwise it stays silent.
+// WHEN IT RUNS
+//   AFTER every Edit / Write / MultiEdit (settings.json → PostToolUse).
+//   The edit is already saved; this hook cannot undo it.
+//
+// THE RULE — no fixed delays in test or framework code
+//   Scope:   code files (lib/common.js → CODE_EXT) under src/ or tests/. Other files are ignored.
+//   Flagged: waitForTimeout(   setTimeout(   sleep(   pace(
+//            an import of 'timers/promises' or 'node:timers/promises'
+//            (comment-only lines are ignored)
+//   Result:  if any are found in the edited file, Claude gets a message listing each hit as
+//            file:line and must remove them
+//            in its next step (use waitFor* / web-first assertions; demo pacing = slowMo via
+//            STEP_DELAY in playwright.config.ts). If none are found, the hook stays silent.
+//   Backstop: stop-dod.js repeats this scan before Claude may finish its reply.
 //
 // WHY
 //   Fixed sleeps make tests slow and flaky. Playwright already waits automatically.

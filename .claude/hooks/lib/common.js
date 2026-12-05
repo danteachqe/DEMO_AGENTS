@@ -1,19 +1,25 @@
 'use strict';
 // =====================================================================================
-// lib/common.js — shared plumbing used by every hook
+// lib/common.js — SHARED TOOLBOX used by every hook
 // =====================================================================================
-// HOW A HOOK TALKS TO CLAUDE CODE
-//   - Claude Code starts the hook as a separate process and writes a JSON object to its stdin
-//     (tool name, tool input, session id, cwd, permission mode, ...).
-//   - The hook writes its answer as JSON to stdout (or nothing, meaning "no objection").
-//   - Exit code 0 = normal. Exit code 2 = "blocking error".
+// THE IDEA IN ONE SENTENCE
+//   Common code for all hooks, plus two rules that apply everywhere: a broken hook blocks, and
+//   tests may not use fixed waits.
 //
-// "FAIL CLOSED"
-//   If a hook crashes (bug, missing package, bad input), run() below exits with code 2. That
-//   blocks the action instead of silently allowing it: a broken guard must never become an open door.
+// THE RULES
+//   1. Fail closed: if a hook crashes (bug, missing package, bad input), the action is BLOCKED,
+//      not allowed. A broken guard must never become an open door. (Exception: post-delays.js
+//      runs after the edit is saved, so a crash there can only report the error.)
+//   2. Fixed delays are not allowed in code under src/ and tests/. These are detected:
+//        waitForTimeout(...)  setTimeout(...)  sleep(...)  pace(...)  import from 'timers/promises'
+//      Lines that are only comments are ignored. Use waitFor* / expect(...) instead; slow demos
+//      use STEP_DELAY (Playwright slowMo). Used by post-delays.js and stop-dod.js.
 //
-// Also here: path helpers, small git helpers, and the fixed-delay scanner shared by
-// post-delays.js and stop-dod.js.
+// ALSO HERE (no rules, just helpers): read the JSON Claude Code sends, print the hook's answer,
+// turn paths into project-relative ones, ask git for the current branch / changed files.
+//
+// HOW A HOOK TALKS TO CLAUDE CODE: Claude Code sends JSON on stdin (tool name, input, ...); the
+// hook answers with JSON on stdout, or nothing = "no objection". Exit code 2 = blocking error.
 // =====================================================================================
 
 const fs = require('fs');

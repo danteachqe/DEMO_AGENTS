@@ -1,4 +1,19 @@
 'use strict';
+// =====================================================================================
+// tests/ast.test.js — TESTS FOR lib/ast.js (anti-cheat)
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Proves that the anti-cheat really catches every way of weakening a test, and does not
+//   complain about honest changes.
+//
+// WHAT IS CHECKED
+//   1. expect(...) calls are counted per test, including tests inside test.describe.
+//   2. Same or more tests/expects → OK. Each cheat → caught: a removed expect, a deleted or
+//      renamed test, skip / only / fixme / fail, try/catch, .catch(), early return, if (false) ...
+//   3. Locator strings in a Page Object are found and grouped by property/method.
+//   4. Page Objects: adding code is OK; changing or removing existing code is caught.
+//   5. Selector heal: only selector strings may change; any other change is caught.
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { analyzeTests, compareTests, locatorStrings, addOnlyViolations, selectorOnlyDiff } = require('../lib/ast');

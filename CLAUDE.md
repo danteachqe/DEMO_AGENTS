@@ -180,6 +180,7 @@ truth: update this file.
 | **Never skip git hooks** (`--no-verify`, `git commit -n`, `-c core.hooksPath=...`). | hook **deny** |
 | **No mass deletions.** `git add -A` / `-u` / `--all` / `.` / `:/` / `*` is blocked when more than 3 deleted files would be staged — stage the task's files by path and ask the user about the deletions. A commit containing more than 3 deletions needs user approval. | hook **deny** / **ask** |
 | **Never commit:** `.env`, `.env.*` (except `.env.example`), `node_modules/`, `test-results/`, `playwright-report/`, `blob-report/`, `playwright/.cache/`, `*trace*.zip`, `screenshot(s)/` folders, `.png`/`.jpg`/`.jpeg`/`.webm` outside `docs/` and `.github/`, `_heal_probe.ts`, `_heal_snapshot*.html`. | hook **deny** |
+| **Hook work never touches the framework.** When the task is about hooks (`.claude/hooks/`, `.claude/pipeline/`, `.claude/settings.json`), do not create, edit or delete framework files (`src/`, `tests/`, `specs/`, `data/`, `config/`, `playwright.config.*`, `package*.json`, `tsconfig*.json`) or the framework's Playwright tests — the hooks' own tests live in `.claude/hooks/tests/` and `.claude/pipeline/tests/`. A commit containing both hook files and framework files is blocked; commit each side separately, on its own branch. | Claude rule + hook **deny** (commit) |
 | Before staging, run `git status --short`. If the working tree contains changes unrelated to the current task, stage only the task's files and ask the user before committing the rest. | Claude rule |
 | Commit messages: short imperative subject describing *what changed* (e.g. `Add login spec and LoginPage POM`, `Heal ReservePage selectors`). | Claude rule |
 | If git has no author identity configured, reuse the author of recent commits via `git -c user.name=... -c user.email=... commit` — do not change global git config. | Claude rule |
@@ -238,7 +239,9 @@ A task is complete only when:
 ### What enforces what
 
 Hooks are wired in `.claude/settings.json`; a hook that crashes blocks the action (fail closed).
-Plain-English guide: `.claude/hooks/README.md`.
+Plain-English guide: `.claude/hooks/README.md`. Every `.js` file under `.claude/hooks/` and
+`.claude/pipeline/` (tests included) starts with a header: the idea in one sentence, then its
+numbered rules or checks. When you change a rule, update that header in the same change.
 
 | Hook | When | Enforces |
 |------|------|----------|
@@ -254,8 +257,8 @@ ran, tests ran, pushed).
 
 Pipeline agents' write and shell permissions live in one table, `.claude/hooks/lib/policy.js`,
 read by all three layers: the hooks (early feedback), the per-step scope check
-`.claude/pipeline/lib/scope.js` (snapshot → check → revert the whole step on any violation; the
-authority), and `.claude/pipeline/gate.js` (anti-cheat on the branch diff vs. `main`, exit
+`.claude/pipeline/lib/scope.js` (note the current commit → check → restore every file to that
+commit on any violation; the authority — commit before each step, or uncommitted work is undone), and `.claude/pipeline/gate.js` (anti-cheat on the branch diff vs. `main`, exit
 0 pass / 1 violations / 2 error). In headless runs (`--permission-mode dontAsk` or
 `PIPELINE_HEADLESS=1`), every hook `ask` becomes `deny`.
 

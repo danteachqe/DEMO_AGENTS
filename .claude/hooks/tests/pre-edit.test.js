@@ -1,4 +1,23 @@
 'use strict';
+// =====================================================================================
+// tests/pre-edit.test.js — TESTS FOR pre-edit.js (file-edit guard)
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Proves that each kind of editor (pipeline agent, other subagent, main session, headless run)
+//   gets exactly the edit rules meant for it.
+//
+// WHAT IS CHECKED
+//   1. Pipeline agents may write only their own paths and their own runs/ report; everything
+//      else, protected files and paths outside the project are denied.
+//   2. pom-builder may add locators/methods but not change or remove existing ones.
+//   3. test-writer may add tests/expects but not remove them or add skip, only, fixme, fail,
+//      try/catch, .catch().
+//   4. Other subagents and the main session: src/pages asks, protected files are denied to
+//      agents, the rest is allowed. Headless: every "ask" becomes "deny".
+//   5. Windows line endings (CRLF) do not let a cheat slip through.
+//   6. Paths outside the project are recognised; bad input fails closed.
+// Needs the framework fixture and the typescript package (see pre-edit-pages.test.js otherwise).
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

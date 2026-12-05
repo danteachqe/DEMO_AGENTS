@@ -1,4 +1,27 @@
 'use strict';
+// =====================================================================================
+// tests/pre-bash.test.js — TESTS FOR pre-bash.js (shell guard)
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   For every shell rule, proves that the forbidden commands are blocked and that normal
+//   everyday commands still go through.
+//
+// WHAT IS CHECKED (one test.describe per rule)
+//   1. push to main                → blocked; feature-branch pushes and text that only
+//                                    mentions "push" are allowed
+//   2. force push                  → blocked
+//   3. --no-verify / hooksPath     → blocked
+//   4. git add -A with >3 deletions → blocked
+//   5. never-commit files (.env, reports, traces, screenshots, heal files ...) → blocked;
+//      a commit with >3 deletions → asks
+//   5b. hook files + framework files (src/, tests/, specs/, data/, config ...) in one commit →
+//      blocked, deletions included; each side on its own → allowed
+//   6. shell writes into src/pages, also via a parent folder, wildcard, cd or git -C → asks;
+//      reads, sibling folders and harmless commands → allowed
+//   7. pipeline agents: test-runner may run only the Playwright allowlist; all other agents
+//      have no shell; headless runs turn every "ask" into "deny"
+//   8. bad input → exit 2 (fail closed); valid input → exit 0
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -153,6 +176,66 @@ test.describe('commit never-commit files', () => {
   test('asks when more than 3 deletions are staged', () => {
     expectDecision(withStagedDeletions(4).dir, 'git commit -m "Remove files"', 'ask');
     expectDecision(withStagedDeletions(3).dir, 'git commit -m "Remove files"', 'none');
+  });
+});
+
+test.describe('hook and framework changes in one commit', () => {
+  const stage = (...rels) => {
+    const r = onFeature();
+    // unique content, so files that already exist in the temp repo (src/pages/HomePage.ts) really change
+    rels.forEach((rel) => writeFile(r.dir, rel, `// changed ${rel}\n`));
+    r.git('add', ...rels);
+    return r;
+  };
+  test('blocks', () => {
+    for (const fw of ['tests/login.spec.ts', 'src/pages/HomePage.ts', 'specs/login.md', 'data/login.json',
+      'playwright.config.ts', 'package.json']) {
+      const res = expectDecision(stage('.claude/hooks/pre-bash.js', fw).dir, 'git commit -m x', 'deny');
+      assert.match(reasonOf(res), /hook changes and framework changes/);
+    }
+    expectDecision(stage('.claude/pipeline/gate.js', 'tests/a.spec.ts').dir, 'git commit -m x', 'deny');
+    expectDecision(stage('.claude/settings.json', 'src/utils/x.ts').dir, 'git commit -m x', 'deny');
+    // a staged deletion of a framework file counts too (same content, so git sees it as a rename)
+    const del = onFeature();
+    writeFile(del.dir, 'tests/old.spec.ts');
+    del.git('add', 'tests/old.spec.ts');
+    del.git('commit', '-q', '-m', 'add test');
+    del.git('rm', '-q', 'tests/old.spec.ts');
+    writeFile(del.dir, '.claude/hooks/x.js');
+    del.git('add', '.claude/hooks/x.js');
+    expectDecision(del.dir, 'git commit -m x', 'deny');
+    // git add on the same line, -a with an unstaged deletion, --amend onto a hook commit
+    const chain = onFeature();
+    writeFile(chain.dir, '.claude/hooks/y.js', '// y\n');
+    writeFile(chain.dir, 'tests/y.spec.ts', '// y\n');
+    expectDecision(chain.dir, 'git add .claude/hooks/y.js tests/y.spec.ts && git commit -m x', 'deny');
+    expectDecision(chain.dir, 'git add -A && git commit -m x', 'deny');
+    const allDel = onFeature();
+    writeFile(allDel.dir, 'tests/old.spec.ts', '// old\n');
+    allDel.git('add', 'tests/old.spec.ts');
+    allDel.git('commit', '-q', '-m', 'add test');
+    fs.rmSync(path.join(allDel.dir, 'tests/old.spec.ts'));
+    writeFile(allDel.dir, '.claude/hooks/z.js', '// z\n');
+    allDel.git('add', '.claude/hooks/z.js');
+    expectDecision(allDel.dir, 'git commit -a -m x', 'deny');
+    const amend = onFeature();
+    writeFile(amend.dir, '.claude/hooks/a.js', '// a\n');
+    amend.git('add', '.claude/hooks/a.js');
+    amend.git('commit', '-q', '-m', 'hook');
+    writeFile(amend.dir, 'tests/a.spec.ts', '// a\n');
+    amend.git('add', 'tests/a.spec.ts');
+    expectDecision(amend.dir, 'git commit --amend --no-edit', 'deny');
+  });
+  test('allows each side on its own', () => {
+    expectDecision(stage('.claude/hooks/pre-bash.js', '.claude/hooks/tests/pre-bash.test.js', 'CLAUDE.md').dir,
+      'git commit -m "Update hooks"', 'none');
+    expectDecision(stage('tests/login.spec.ts', 'src/pages/LoginPage.ts').dir, 'git commit -m "Add login test"', 'none');
+    expectDecision(stage('.claude/agents/x.md', 'tests/login.spec.ts').dir, 'git commit -m x', 'none');
+    // `git commit <paths>` commits only those paths, even if a hook file is staged
+    expectDecision(stage('.claude/hooks/pre-bash.js', 'tests/login.spec.ts').dir,
+      'git commit -m x -- tests/login.spec.ts', 'none');
+    expectDecision(stage('.claude/hooks/pre-bash.js', 'tests/login.spec.ts').dir,
+      'git commit -i -m x -- tests/login.spec.ts', 'deny');
   });
 });
 

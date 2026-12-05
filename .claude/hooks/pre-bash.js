@@ -1,33 +1,71 @@
 #!/usr/bin/env node
 'use strict';
 // =====================================================================================
-// pre-bash.js — the "shell guard"
+// pre-bash.js — SHELL GUARD: "no dangerous git commands, no silent selector changes"
 // =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Before any shell command runs, it blocks the git actions that can do real damage (push to
+//   main, force push, skipping checks, committing secrets or mass deletions, mixing hook and
+//   framework changes in one commit) and asks you before
+//   anything that might change the selectors in src/pages/.
+//
 // WHEN IT RUNS
-//   Claude Code calls this script BEFORE every Bash or PowerShell command Claude wants to run
-//   (registered in .claude/settings.json under PreToolUse, matcher "Bash|PowerShell").
-//   Claude Code sends the planned command as JSON on stdin; this script answers on stdout.
+//   BEFORE every Bash or PowerShell command (settings.json → PreToolUse, matcher "Bash|PowerShell").
+//   Input: the planned command as JSON on stdin. Output: silence (= run it), "ask" (= the user must
+//   click Yes/No) or "deny" (= blocked; Claude sees the reason). Chained commands
+//   (`a && b; c | d`, `bash -c "..."`, `git -C <dir> ...`) are split and every part is checked.
 //
-// WHAT IT CAN ANSWER
-//   - nothing (silence) → the command runs normally
-//   - "ask"             → Claude Code shows the user a prompt and waits for Yes/No
-//   - "deny"            → the command is blocked; the reason is shown to Claude so it can adapt
+// THE RULES — exactly what is checked
 //
-// THE RULES (in plain English)
-//   Always blocked (deny):
-//     - pushing straight to main (push a feature branch and open a PR instead)
-//     - force-pushing (--force, -f, +ref) and skipping git hooks (--no-verify, -n, core.hooksPath)
-//     - `git add -A` / `-u` / `.` when more than 3 deleted files would be staged
-//       (protects against accidentally committing a mass deletion)
-//     - committing anything on the CLAUDE.md §6 "never commit" list (.env, node_modules, reports...)
-//   Needs the user's OK (ask):
-//     - a commit that contains more than 3 deleted files
-//     - any command that may change files in src/pages/ (the selectors), even indirectly:
-//       `rm -rf src`, `rm -rf *`, `cd src && rm -rf pages`, `git -C src clean`, ...
-//   Headless runs (CI / unattended pipeline: permission_mode "dontAsk" or PIPELINE_HEADLESS=1):
-//     nobody is there to click "Yes", so every "ask" becomes "deny".
-//   Pipeline agents (listed in lib/policy.js): no shell at all, except the test-runner agent,
-//     which may only run `npx playwright test ...` / `npx playwright show-trace ...`.
+//   R1  No push to main                                                               → DENY
+//       Blocked: `git push origin main`, `origin feat:main`, `HEAD:main`, `refs/heads/main`,
+//       a plain `git push` while the current branch is main, and `--all` / `--mirror` / `--branches`.
+//       Fix: `git switch -c <type>/<name>`, push that branch, open a PR.
+//
+//   R2  No force push                                                                  → DENY
+//       Blocked: `--force`, `--force-with-lease`, `--force-if-includes`, `-f` (also inside -fu),
+//       a refspec starting with `+`. Any other git command with `--force` is blocked as well.
+//
+//   R3  Git hooks may not be skipped                                                   → DENY
+//       Blocked: `--no-verify` anywhere, `git commit -n`, `git -c core.hooksPath=...`.
+//
+//   R4  No mass deletion via `git add`                                                 → DENY
+//       `git add -A | --all | -u | --update | --no-ignore-removal | . | :/ | *` is blocked when
+//       more than 3 deleted files would end up staged. `git add <path>` is always fine.
+//
+//   R5  Never-commit list (CLAUDE.md §6)                                               → DENY
+//       `git commit` is blocked if the commit would contain (see NEVER_COMMIT below):
+//       .env, .env.* (except .env.example), node_modules/, test-results/, playwright-report/,
+//       blob-report/, playwright/.cache/, *trace*.zip, screenshot(s)/ folders,
+//       .png/.jpg/.jpeg/.webm outside docs/ and .github/, _heal_probe.ts, _heal_snapshot*.html.
+//
+//   R6  Commit with more than 3 deleted files                                          → ASK
+//
+//   R6b Hook work and framework work in the same commit                                → DENY
+//       A commit may not contain BOTH hook files (.claude/hooks/, .claude/pipeline/,
+//       .claude/settings.json) AND framework files (src/, tests/, specs/, data/, config/,
+//       playwright.config.*, package.json, package-lock.json, tsconfig*.json). Counted: staged
+//       files, deletions and renames, `-a`, `--amend` (files already in the last commit), and a
+//       `git add` earlier on the same line (`git add x y && git commit`). `git commit <paths>`
+//       counts only those paths.
+//       Example: staged .claude/hooks/pre-bash.js + tests/login.spec.ts → blocked.
+//       Fix: unstage one side and commit it separately, on its own branch.
+//
+//   R7  Shell writes into src/pages/ (selectors, CLAUDE.md §7)                         → ASK
+//       Also caught when src/pages is not named: `rm -rf src`, `rm -rf *`,
+//       `cd src && rm -rf pages`, `git -C src clean`, redirects/moves into it, ...
+//
+//   R8  Headless runs (permission_mode "dontAsk" or PIPELINE_HEADLESS=1)               → ASK becomes DENY
+//
+//   R9  Pipeline agents (table in lib/policy.js)                                       → DENY
+//       No shell at all, except `test-runner`, which may run only:
+//         npx playwright test [tests/**/*.spec.ts[:line]] [safe flags from lib/policy.js]
+//         npx playwright show-trace test-results/**/trace.zip
+//       Allowed characters only: letters, digits, space and _ = , . : / @ + " ' -
+//       (so no $ ` { } * ? [ ] ~ ; & | < > ( ) \ ! # newlines, ...). Also no ".." and only one command.
+//       An unknown agent has no shell in headless runs.
+//
+//   Decision when several rules match: deny wins over ask.
 //
 // HOW TO TRY IT BY HAND
 //   echo '{"tool_name":"Bash","tool_input":{"command":"git push --force"}}' | node .claude/hooks/pre-bash.js
@@ -58,6 +96,10 @@ const NEVER_COMMIT = [
   { re: /(^|\/)_heal_probe\.ts$/, label: 'heal probe script' },
   { re: /(^|\/)_heal_snapshot[^/]*\.html$/, label: 'heal snapshot' },
 ];
+
+// Hook work and framework work never share a commit (CLAUDE.md §6).
+const HOOK_FILES = /^\.claude\/(hooks\/|pipeline\/|settings\.json$)/;
+const FRAMEWORK_FILES = /^(src|tests|specs|data|config)\/|^(playwright\.config\.[cm]?[jt]s|package(-lock)?\.json|tsconfig[^/]*\.json)$/;
 
 // git options placed BEFORE the subcommand that take a value (e.g. `git -C src status`), so the
 // parser knows to skip the value and find the real subcommand.
@@ -159,7 +201,41 @@ const COMMIT_WITH_VALUE = new Set(['-m', '-F', '-C', '-c', '-t', '--message', '-
  *   - asks the user if the commit deletes more than MAX_DELETIONS files,
  *   - blocks `-n` (short for --no-verify).
  */
-function checkCommit(g, cwd, deny, ask) {
+function gitLinesSafe(cwd, args) {
+  try { return gitLines(cwd, args); } catch { return []; }
+}
+
+/**
+ * Repo-root-relative paths the commit would contain, for R6b. Deletions and both sides of a rename
+ * count (--no-renames). `git commit <paths>` without -i commits ONLY those paths; -a adds every
+ * tracked change; --amend also keeps the files already in HEAD.
+ */
+function commitScope(cwd, args, pathspecs, all) {
+  const out = [];
+  const include = args.includes('-i') || args.includes('--include') || shortFlags(args).includes('i');
+  if (pathspecs.length) {
+    out.push(...gitLinesSafe(cwd, ['ls-files', '-m', '-o', '-d', '--exclude-standard', '--full-name', '--', ...pathspecs]));
+    out.push(...gitLinesSafe(cwd, ['diff', '--cached', '--name-only', '--no-renames', '--', ...pathspecs]));
+  }
+  if (!pathspecs.length || include) out.push(...gitLinesSafe(cwd, ['diff', '--cached', '--name-only', '--no-renames']));
+  if (all) out.push(...gitLinesSafe(cwd, ['diff', '--name-only', '--no-renames']));
+  if (args.includes('--amend')) out.push(...gitLinesSafe(cwd, ['diff-tree', '--no-commit-id', '--name-only', '-r', '--no-renames', 'HEAD']));
+  return out;
+}
+
+/**
+ * Files a `git add` earlier on the same command line will stage (`git add x && git commit`), so R6b
+ * sees them although the index doesn't contain them yet when the hook runs.
+ */
+function addedPaths(g, cwd) {
+  const wide = g.args.some((a) => ['-A', '--all', '-u', '--update', '--no-ignore-removal', '.', ':/', '*'].includes(a))
+    || /[Au]/.test(shortFlags(g.args));
+  const paths = g.args.filter((a) => !a.startsWith('-'));
+  if (!wide && !paths.length) return [];
+  return gitLinesSafe(cwd, ['ls-files', '-m', '-o', '-d', '--exclude-standard', '--full-name', ...(wide ? [] : ['--', ...paths])]);
+}
+
+function checkCommit(g, cwd, deny, ask, pendingAdds = []) {
   const { args } = g;
   if (shortFlags(args).includes('n')) deny.push('git commit -n skips hooks (same as --no-verify); not allowed.');
   const pathspecs = [];
@@ -190,10 +266,19 @@ function checkCommit(g, cwd, deny, ask) {
   if (deletions.length > MAX_DELETIONS) {
     ask.push(`This commit includes ${deletions.length} staged deletions (limit ${MAX_DELETIONS} without confirmation, CLAUDE.md §6).`);
   }
+  const touched = [...commitScope(cwd, args, pathspecs, all), ...pendingAdds];
+  const hookFiles = touched.filter((f) => HOOK_FILES.test(f));
+  const frameworkFiles = touched.filter((f) => FRAMEWORK_FILES.test(f));
+  if (hookFiles.length && frameworkFiles.length) {
+    deny.push('Commit blocked: hook changes and framework changes may not be in the same commit (CLAUDE.md §6).\n' +
+      `  hook files: ${hookFiles.slice(0, 5).join(', ')}${hookFiles.length > 5 ? ', ...' : ''}\n` +
+      `  framework files: ${frameworkFiles.slice(0, 5).join(', ')}${frameworkFiles.length > 5 ? ', ...' : ''}\n` +
+      'Unstage the framework files (`git restore --staged <file>`) and commit them separately, on their own branch.');
+  }
 }
 
 /** Runs the git rules on one command; does nothing if the command isn't git. */
-function checkGit(seg, root, deny, ask) {
+function checkGit(seg, root, deny, ask, pendingAdds = []) {
   const g = parseGit(seg);
   if (!g) return;
   const cwd = g.dir ? path.resolve(root, g.dir) : root;
@@ -206,8 +291,10 @@ function checkGit(seg, root, deny, ask) {
     deny.push(`git ${g.sub} --force is not allowed without explicit user approval.`);
   }
   if (g.sub === 'push') checkPush(g, cwd, deny);
-  else if (g.sub === 'add') checkAdd(g, cwd, deny);
-  else if (g.sub === 'commit') checkCommit(g, cwd, deny, ask);
+  else if (g.sub === 'add') {
+    checkAdd(g, cwd, deny);
+    pendingAdds.push(...addedPaths(g, cwd));
+  } else if (g.sub === 'commit') checkCommit(g, cwd, deny, ask, pendingAdds);
 }
 
 // ---- Main: what happens for every shell command ----
@@ -233,8 +320,9 @@ run((input) => {
   const deny = [];
   const ask = [];
   const segments = allSegments(command);
+  const pendingAdds = []; // files staged by a `git add` earlier on this command line (R6b)
   for (const seg of segments) {
-    checkGit(seg, root, deny, ask);
+    checkGit(seg, root, deny, ask, pendingAdds);
     if (segmentMayWrite(seg, /(^|[^\w-])src\/pages\b/)) {
       ask.push('This shell command may change files in src/pages/ (selectors). User approval required (CLAUDE.md §7).');
     }

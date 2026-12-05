@@ -1,12 +1,17 @@
 'use strict';
 // =====================================================================================
-// lib/edits.js — "what will the file look like after this edit?"
+// lib/edits.js — PREVIEW: "what will the file look like after this edit?"
 // =====================================================================================
-// A PreToolUse hook runs BEFORE the edit, so the new file doesn't exist yet. This helper replays
-// the Edit / Write / MultiEdit on the current file text in memory and returns { before, after },
-// so pre-edit.js can compare them (anti-cheat, add-only, ...) before anything is written.
-// If the edit can't be applied (old_string not found), it throws and the hook fails closed —
-// the real tool would have failed anyway.
+// THE IDEA IN ONE SENTENCE
+//   Before an edit is saved, this builds the future version of the file in memory, so
+//   pre-edit.js can compare BEFORE vs AFTER and block a bad edit before it touches the disk.
+//
+// NO RULES OF ITS OWN — it only prepares the comparison. Example:
+//   file has  expect(price).toBe('200')   and the edit replaces it with   // removed
+//   → before = old text, after = new text → ast.js sees one expect fewer → the edit is blocked.
+//
+// If the edit cannot be applied (the text to replace is not in the file), the hook stops and
+// the edit is blocked; the real Edit tool would have failed anyway.
 // =====================================================================================
 
 const fs = require('fs');

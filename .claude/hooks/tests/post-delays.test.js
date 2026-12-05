@@ -1,4 +1,15 @@
 'use strict';
+// =====================================================================================
+// tests/post-delays.test.js — TESTS FOR post-delays.js (no fixed waits)
+// =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Proves that a fixed wait added to test or framework code is always reported to Claude.
+//
+// WHAT IS CHECKED
+//   1. waitForTimeout / setTimeout / sleep / pace / timers/promises in tests/ or src/ → reported.
+//   2. Clean code, waits inside comments, and files outside tests/ and src/ → silent.
+//   3. Bad input → the hook fails closed (exit 2).
+// =====================================================================================
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runHook, tmpDir, writeFile } = require('./helpers');

@@ -1,22 +1,41 @@
 'use strict';
 // =====================================================================================
-// lib/policy.js — the permissions table: "who may change what"
+// lib/policy.js — THE PERMISSIONS TABLE: "who may change what"
 // =====================================================================================
-// This is the ONE place to read (and edit) to see what each pipeline agent is allowed to do.
-// Three different layers read it, so they always agree:
-//   1. the hooks (pre-edit.js, pre-bash.js)  → stop a bad action before it happens (early feedback)
-//   2. the runner's scope check (pipeline/lib/scope.js) → after each step, checks the actual files
-//      on disk and reverts the step on any violation (the real authority)
-//   3. the CI gate (pipeline/gate.js)         → checks the final pull request diff
+// THE IDEA IN ONE SENTENCE
+//   No agent may touch the framework's settings; each agent of the unattended pipeline may touch
+//   only its own files, and among them only the test-runner has a shell, just to run Playwright.
+//   (Other subagents, like Code-reviewer, follow the lighter rules in pre-edit.js, part C.)
 //
-// WHAT'S IN HERE
-//   PROTECTED  – files nobody in the pipeline may change (Claude config, CI, CLAUDE.md, config/,
-//                package.json, .env ...)
-//   ARTIFACTS  – generated folders (test-results/, node_modules/ ...) that are not "changes"
-//   AGENTS     – one row per pipeline agent: which paths it may write, and extra rules
-//   test-runner shell allowlist – the exact `npx playwright ...` commands it may run
+// THE RULES
+//   1. Protected files — no agent may ever change them (and no headless run):
+//        .claude/  .github/  .git/  .husky/  .vscode/  codex/  config/  CLAUDE.md
+//        playwright.config.*  package.json  package-lock.json  tsconfig*.json
+//        .gitignore  .gitattributes  any .env*  any .npmrc
+//      Tricks like CLAUDE.MD, "CLAUDE.md." or "CLAUDE.md:stream" are treated as CLAUDE.md.
 //
-// TO ADD A NEW AGENT: add a row to AGENTS, then run the hook tests (see CLAUDE.md §9).
+//   2. Each pipeline agent may write ONLY these files:
+//        test-designer   → specs/<name>.md            (the plain-English spec)
+//        pom-builder     → src/pages/*.ts, src/components/*.ts   — may only ADD code
+//        test-writer     → tests/*.spec.ts, data/*.json          — anti-cheat + data add-only
+//        selector-healer → nothing (proposes selector fixes in its report; the runner applies them)
+//        test-runner     → nothing
+//        reviewer        → nothing (reads and reports)
+//      Every agent may also write its own report: runs/<run-id>/<agent>.json.
+//      An agent not in this list may not change anything in headless/pipeline runs (scope.js
+//      always rejects it). In normal sessions, other subagents follow pre-edit.js, part C.
+//
+//   3. Shell: among pipeline agents, only test-runner, and only these commands:
+//        npx playwright test [tests/...spec.ts] [safe flags, e.g. --reporter=list --project=chromium]
+//        npx playwright show-trace test-results/.../trace.zip
+//      One command at a time; only letters, digits, space and _ = , . : / @ + " ' - are allowed.
+//
+//   4. Generated folders (test-results/, playwright-report/, node_modules/, runs/ ...) don't
+//      count as changes.
+//
+// WHO READS THIS TABLE: the hooks (block before the action), pipeline/lib/scope.js (checks after
+// each step and undoes it) and pipeline/gate.js (checks the final pull request). Change a rule
+// here and all three follow. After a change, run the hook tests (CLAUDE.md §9).
 // =====================================================================================
 
 /**

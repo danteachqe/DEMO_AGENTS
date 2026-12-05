@@ -1,32 +1,56 @@
 #!/usr/bin/env node
 'use strict';
 // =====================================================================================
-// pre-edit.js — the "file-edit guard"
+// pre-edit.js — FILE-EDIT GUARD: "selectors need your OK, settings are off-limits to agents"
 // =====================================================================================
+// THE IDEA IN ONE SENTENCE
+//   Before any file is edited, it asks you before a selector in src/pages/ changes, keeps
+//   subagents away from the framework's settings, and keeps each pipeline agent inside its own files.
+//
 // WHEN IT RUNS
-//   BEFORE every Edit / Write / MultiEdit / NotebookEdit that Claude (or a subagent) wants to make
-//   (registered in .claude/settings.json under PreToolUse). It sees the file path and the new
-//   content, so it can judge the change before it touches the disk.
+//   BEFORE every Edit / Write / MultiEdit / NotebookEdit (settings.json → PreToolUse). It sees the
+//   file path and replays the edit in memory, so it judges the file AFTER the change before it is
+//   written. Output: silence (= allowed), "ask" (= the user must approve), "deny" (= blocked).
 //
-// WHAT IT CAN ANSWER
-//   silence = allowed, "ask" = the user must approve, "deny" = blocked with a reason.
+// PROTECTED FILES (lib/policy.js → PROTECTED; case-insensitive, Windows path tricks normalised)
+//   .claude/  .github/  .git/  .husky/  .vscode/  codex/  config/  CLAUDE.md  playwright.config.*
+//   package.json  package-lock.json  tsconfig*.json  .gitignore  .gitattributes  .env*  .npmrc
 //
-// WHO GETS WHICH RULES — it depends on who is editing:
-//   1. Pipeline agents (test-designer, pom-builder, test-writer, ... — the table in lib/policy.js):
-//        - may only write the paths their row allows (e.g. test-writer → tests/*.spec.ts, data/*.json)
-//        - may never touch protected files (.claude/, CLAUDE.md, config, package.json, ...)
-//        - pom-builder may only ADD to a Page Object; existing members/locators must stay identical
-//        - test-writer's test edits pass "anti-cheat" (no fewer assertions/tests, no new .skip,
-//          try/catch, ...) and data edits are add-only (existing values can't change)
-//        - each agent may always write its own report file runs/<run-id>/<agent>.json
-//   2. Any other agent (e.g. Code-reviewer, test-reviewer):
-//        - protected files → deny;  src/pages/ → ask (the user sees the diff)
-//   3. The main Claude session (you chatting with Claude):
-//        - src/pages/ → ask, so selectors never change without your approval (CLAUDE.md §7)
-//        - EXCEPT creating a brand-new Page Object file in an interactive session → allowed
-//          silently (nothing existing changes; this keeps framework scaffolding smooth)
-//   Headless runs (CI / unattended): every "ask" becomes "deny", and the main session also gets
-//   the protected-file and anti-cheat rules.
+// THE RULES — they depend on WHO is editing
+//
+//   A. Main session (you chatting with Claude, interactive)
+//     A1  Edit/Write of an existing file in src/pages/ (selectors, CLAUDE.md §7)      → ASK
+//     A2  Write of a NEW file in src/pages/ (file does not exist yet)                  → allowed
+//         (a dangling symlink counts as existing, so it still gets ASK)
+//     A3  Everything else, including files outside the project                         → allowed
+//
+//   B. Main session in a headless run (permission_mode "dontAsk" or PIPELINE_HEADLESS=1)
+//     B1  Protected file                                                               → DENY
+//     B2  tests/**/*.spec|test.ts fails anti-cheat (see below)                        → DENY
+//     B3  data/**/*.json changes an existing value (add-only)                          → DENY
+//     B4  Any change in src/pages/, also new files (A1's ASK becomes DENY)             → DENY
+//     B5  File outside the project                                                     → DENY
+//
+//   C. Other subagents (Code-reviewer, test-reviewer, ...)
+//     C1  Protected file                                                               → DENY
+//     C2  File in src/pages/                                                           → ASK
+//     C3  File outside the project                                                     → DENY
+//     C4  Any edit in a headless run                                                   → DENY
+//
+//   D. Pipeline agents (lib/policy.js → AGENTS)
+//     D1  Only the paths in the agent's row; protected files, "..", outside project    → DENY
+//           test-designer → specs/*.md
+//           pom-builder   → src/pages/*.ts, src/components/*.ts
+//           test-writer   → tests/*.spec.ts, data/*.json
+//           selector-healer, test-runner, reviewer → nothing
+//     D2  Each agent may always write its own report runs/<run-id>/<agent>.json         → allowed
+//     D3  pom-builder: add-only — existing class members/locators must stay identical   → DENY
+//     D4  test-writer: anti-cheat on tests, add-only on data                           → DENY
+//     D5  NotebookEdit                                                                 → DENY
+//
+//   Anti-cheat (lib/ast.js): a test file may not lose or rename tests, may not lose assertions,
+//   no test may end up with zero real assertions, and it may not gain skip / only / fixme /
+//   try-catch or similar constructs that hide failures.
 //
 // IMPORTANT: this hook is early feedback only. In the unattended pipeline the real authority is
 // .claude/pipeline/lib/scope.js, which checks the files on disk after each step and reverts.
