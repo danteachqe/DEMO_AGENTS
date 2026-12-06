@@ -22,8 +22,8 @@ through the skills in §3 — do not hand-roll files outside that workflow unles
 .
 ├── .claude/
 │   ├── settings.json      ← permission deny rules + hook wiring (see §9)
-│   ├── agents/            ← Code-reviewer, test-reviewer (see §5)
-│   ├── commands/skills/   ← init-framework, new-test, review-tests, heal-and-run, push-to-github
+│   ├── agents/            ← code-reviewer, test-reviewer (see §5)
+│   ├── skills/            ← <name>/SKILL.md: init-framework, new-test, review-tests, heal-and-run, push-to-github
 │   ├── hooks/             ← guardrail hooks (see §7, §9; plain-English guide in hooks/README.md)
 │   │   ├── pre-bash.js, pre-edit.js, post-delays.js, stop-dod.js
 │   │   ├── lib/           ← shared helpers; lib/policy.js = the permissions table
@@ -34,7 +34,7 @@ through the skills in §3 — do not hand-roll files outside that workflow unles
 │       └── tests/
 ├── codex/                 ← for non-Anthropic agents only — Claude Code must ignore it
 │
-│   Created by /skills:init-framework (not present until the framework is scaffolded):
+│   Created by /init-framework (not present until the framework is scaffolded):
 ├── src/
 │   ├── pages/             ← Page Objects: all selectors + page actions (one file per webpage)
 │   ├── components/        ← Reusable UI parts (header, footer, modals)
@@ -62,7 +62,7 @@ npx playwright install-deps
 
 > Run once after cloning or when browsers are missing.
 > If `package.json` does not exist, the framework has not been scaffolded — run
-> `/skills:init-framework <app>` first.
+> `/init-framework <app>` first.
 
 ### Environment setup
 
@@ -88,7 +88,7 @@ npx playwright install-deps
 | `npx playwright show-trace <trace.zip>` | Inspect a failed test's trace |
 
 When running tests yourself, prefer `--reporter=list` so failures are readable in the terminal.
-Do not run the suite before selectors are verified when using `/skills:heal-and-run` (see that skill's gate).
+Do not run the suite before selectors are verified when using `/heal-and-run` (see that skill's gate).
 
 ---
 
@@ -100,28 +100,28 @@ requirements) — do not duplicate those rules here; edit the skill file instead
 
 | Command | What it does |
 |---------|-------------|
-| `/skills:init-framework <name>` | Scaffold the full project structure and base files |
-| `/skills:new-test <name>` | Full workflow: spec → POM → data → test |
-| `/skills:review-tests <path>` | Check files against framework standards (report only) |
-| `/skills:heal-and-run <test>` | Verify **all** selectors against the live app first; only when every selector is found, run the tests, triage, fix, re-run |
-| `/skills:push-to-github` | Commit the current framework state on a feature branch, push it, and open a pull request |
+| `/init-framework <name>` | Scaffold the full project structure and base files |
+| `/new-test <name>` | Full workflow: spec → POM → data → test |
+| `/review-tests <path>` | Check files against framework standards (report only) |
+| `/heal-and-run <test>` | Verify **all** selectors against the live app first; only when every selector is found, run the tests, triage, fix, re-run |
+| `/push-to-github` | Commit the current framework state on a feature branch, push it, and open a pull request |
 
-Skills are defined in `.claude/commands/skills/`.
+Skills are defined in `.claude/skills/<name>/SKILL.md`.
 
 ### Standard workflow
 
-1. New project → `/skills:init-framework <app>`
-2. New scenario → `/skills:new-test <name>` (spec first, then POM, data, test)
-3. Before/after app changes → `/skills:heal-and-run <test>` (verify selectors → run → fix → re-run)
-4. Audit only → `/skills:review-tests <path>`
-5. Publish → `/skills:push-to-github` (runs automatically at the end of steps 1 and 3)
+1. New project → `/init-framework <app>`
+2. New scenario → `/new-test <name>` (spec first, then POM, data, test)
+3. Before/after app changes → `/heal-and-run <test>` (verify selectors → run → fix → re-run)
+4. Audit only → `/review-tests <path>`
+5. Publish → `/push-to-github` (runs automatically at the end of steps 1 and 3)
 
 If a request maps to one of these skills, invoke the skill rather than doing the work ad hoc.
 
 ### Publishing
 
-`/skills:push-to-github` runs automatically as the final step of `/skills:init-framework` (after
-successful scaffolding) and `/skills:heal-and-run` (after a successful test run) — see those
+`/push-to-github` runs automatically as the final step of `/init-framework` (after
+successful scaffolding) and `/heal-and-run` (after a successful test run) — see those
 skill files for the exact conditions. It is pre-authorized to create a feature branch, `git add`,
 `commit`, push that branch, and open a pull request in this repo without asking for confirmation
 each time. It never pushes to `main` (blocked by the hooks, §6), does not create a repo/remote, and
@@ -159,8 +159,8 @@ fixes directly to the file (they have `Edit` access) and report a diff-style sum
 
 | Agent | File | Runs automatically after |
 |-------|------|---------------------------|
-| `Code-reviewer` | `.claude/agents/code_reviewer.md` | Any script/code file is created or edited (POM files, base classes, config, framework scaffolding) |
-| `test-reviewer` | `.claude/agents/testreviewer.md` | Any automated test file is created (e.g. via `/skills:new-test`) |
+| `code-reviewer` | `.claude/agents/code-reviewer.md` | Any script/code file is created or edited (POM files, base classes, config, framework scaffolding) |
+| `test-reviewer` | `.claude/agents/test-reviewer.md` | Any automated test file is created (e.g. via `/new-test`) |
 
 Not triggered by edits to Markdown files (`CLAUDE.md`, skills, agents, `specs/`).
 
@@ -194,7 +194,7 @@ truth: update this file.
   no exceptions, including reviewer agents. Enforced by `.claude/hooks/pre-edit.js` (Edit/Write
   return `ask`) and `.claude/hooks/pre-bash.js` (shell writes into `src/pages/` return `ask`).
   Creating a **new** Page Object file (interactive main session `Write` of a file that does not exist
-  yet, e.g. during `/skills:init-framework` or `/skills:new-test`) needs no approval — it changes no
+  yet, e.g. during `/init-framework` or `/new-test`) needs no approval — it changes no
   existing selector. Subagents get `ask`; headless runs get `deny`.
 - Protected files (list in §5, source of truth `.claude/hooks/lib/policy.js` → `PROTECTED`) may be
   edited only by the interactive main session. Subagents and headless runs are denied.
@@ -215,7 +215,7 @@ truth: update this file.
 | `Cannot find module 'dotenv'` | Dev dependency missing | `npm install --save-dev dotenv` |
 | `BASE_URL` undefined / navigation to `about:blank` | No `config/.env` | Copy from `config/.env.example` |
 | Tests hang with no timeout | `TIMEOUT=0` or blank | Set `TIMEOUT` > 0 in `config/.env` |
-| `TimeoutError` / `strict mode violation` | Selector drift | `/skills:heal-and-run <test>` |
+| `TimeoutError` / `strict mode violation` | Selector drift | `/heal-and-run <test>` |
 | `ts-node` not found (heal probe) | Not installed | `npx ts-node` will prompt; or `npm i -D ts-node` |
 | Push rejected | Remote ahead | `git pull --rebase` then push — never force-push |
 | `Direct push to main is blocked` | Committed on `main` | `git switch -c <type>/<name>`, push that branch, open a PR (§6) |

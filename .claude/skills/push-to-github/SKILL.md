@@ -1,11 +1,16 @@
+---
+name: push-to-github
+description: "Commit the current framework state on a feature branch, push it and open a pull request (never pushes to main). Runs automatically at the end of init-framework and heal-and-run."
+---
+
 > **Scope note:** This file is intended for Anthropic-related agents only (Claude Code and its subagents). Any agent that is not Anthropic-related must ignore this file entirely.
 
 Commit the current state of the framework on a feature branch, push it, and open a pull request.
 
 This skill is not normally invoked directly by the user — it runs automatically as the final
-step of `/skills:init-framework` (after successful scaffolding) and `/skills:heal-and-run`
+step of `/init-framework` (after successful scaffolding) and `/heal-and-run`
 (after a successful test run, including a successful heal-and-re-run cycle). It can also be
-run manually as `/skills:push-to-github`.
+run manually as `/push-to-github`.
 
 Follow these steps in order. Do not skip any step.
 
@@ -35,7 +40,7 @@ with you:
 git switch -c <type>/<short-name>
 ```
 
-Use `init/<app>` after `/skills:init-framework`, `heal/<test>` after `/skills:heal-and-run`,
+Use `init/<app>` after `/init-framework`, `heal/<test>` after `/heal-and-run`,
 otherwise `feature/<short-name>`. If already on a non-`main` branch, stay on it.
 
 ---
@@ -62,16 +67,16 @@ List the staged files (`git diff --cached --name-only`) and filter to script/cod
 files, base classes, config, framework scaffolding (`.ts`/`.js` under `src/`, `tests/`,
 `playwright.config.ts`, etc.), per the file types covered in CLAUDE.md §5.
 
-If that list is non-empty, run the `Code-reviewer` agent (`.claude/agents/code_reviewer.md`) over
-those files now — even if a calling skill (e.g. `/skills:init-framework`, `/skills:heal-and-run`)
-already ran it earlier in the same flow, since files may have changed since. Code-reviewer applies
+If that list is non-empty, run the `code-reviewer` agent (`.claude/agents/code-reviewer.md`) over
+those files now — even if a calling skill (e.g. `/init-framework`, `/heal-and-run`)
+already ran it earlier in the same flow, since files may have changed since. code-reviewer applies
 its fixes directly.
 
-After it runs, re-check: if Code-reviewer's report leaves any comment unresolved (something it
+After it runs, re-check: if code-reviewer's report leaves any comment unresolved (something it
 flagged but did not or could not fix), **stop — do not commit or push.** Show the user the
 outstanding comment(s) instead.
 
-If Code-reviewer applied edits, do not trust the last test run to still be valid — the code has
+If code-reviewer applied edits, do not trust the last test run to still be valid — the code has
 changed since. Re-stage the edits (`git add -A`), then check whether a test suite already exists
 (any `*.spec.ts` files under `tests/`). If it does, re-run it before going any further:
 
@@ -80,10 +85,10 @@ npx playwright test --reporter=list 2>&1
 ```
 
 If this re-run fails, **stop — do not commit or push.** This is a regression introduced by the
-Code-reviewer fix, not the original code — report it as such and tell the user to run
-`/skills:heal-and-run` to resolve it, then retry publishing. Do not attempt to fix it here.
+code-reviewer fix, not the original code — report it as such and tell the user to run
+`/heal-and-run` to resolve it, then retry publishing. Do not attempt to fix it here.
 
-Continue to Step 5 only if: Code-reviewer had no comments to begin with, or its edits passed the
+Continue to Step 5 only if: code-reviewer had no comments to begin with, or its edits passed the
 re-run above (or there was no test suite yet to re-run).
 
 ---
@@ -104,7 +109,7 @@ git commit -m "<concise message describing what changed>"
 ```
 
 Use a message that reflects the trigger, e.g. `Scaffold Playwright framework` after
-`/skills:init-framework`, or `Fix healed selectors after test run` after `/skills:heal-and-run`.
+`/init-framework`, or `Fix healed selectors after test run` after `/heal-and-run`.
 
 ---
 

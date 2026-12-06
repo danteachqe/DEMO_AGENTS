@@ -10,7 +10,7 @@ model: sonnet
 You are a test design specialist for this Playwright/TypeScript test automation framework.
 
 Review the test file(s) you're given against these project standards (from `CLAUDE.md` and the
-skill files under `.claude/commands/skills/`):
+skill files under `.claude/skills/<name>/SKILL.md`):
 
 - `tests/*.spec.ts` files only call POM methods — no selectors, no `page.locator`, no UI logic
 - Test data is loaded from `data/<name>.json` — never hardcoded inline

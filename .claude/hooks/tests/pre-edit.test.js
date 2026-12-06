@@ -66,7 +66,7 @@ test.describe('pipeline agents: path scope', () => {
   test('self-protection: no agent may touch pipeline config', () => {
     for (const rel of ['.claude/settings.json', '.claude/hooks/pre-bash.js', '.claude/orchestrator.yaml', '.claude/agents/reviewer.md',
       '.github/workflows/pipeline.yml', 'CLAUDE.md', 'codex/AGENTS.md', 'playwright.config.ts', 'package.json', 'config/.env', '.gitignore']) {
-      for (const agent of ['pom-builder', 'test-writer', 'Code-reviewer']) expectD(write(rel, 'x', { agent }), 'deny', `${agent} → ${rel}`);
+      for (const agent of ['pom-builder', 'test-writer', 'code-reviewer']) expectD(write(rel, 'x', { agent }), 'deny', `${agent} → ${rel}`);
     }
   });
   test('denies writes outside the project', () => {
@@ -114,13 +114,13 @@ test.describe('test-writer: anti-cheat', () => {
 
 test.describe('other agents and the main session', () => {
   test('interactive: src/pages asks, protected paths denied for agents, the rest allowed', () => {
-    expectD(edit('src/pages/HomePage.ts', 'h1', 'h2', { agent: 'Code-reviewer' }), 'ask', 'legacy agent → pages');
-    expectD(write('.claude/settings.json', '{}', { agent: 'Code-reviewer' }), 'deny', 'legacy agent → .claude');
-    expectD(write('tests/x.spec.ts', '', { agent: 'Code-reviewer' }), 'none', 'legacy agent → tests');
+    expectD(edit('src/pages/HomePage.ts', 'h1', 'h2', { agent: 'code-reviewer' }), 'ask', 'legacy agent → pages');
+    expectD(write('.claude/settings.json', '{}', { agent: 'code-reviewer' }), 'deny', 'legacy agent → .claude');
+    expectD(write('tests/x.spec.ts', '', { agent: 'code-reviewer' }), 'none', 'legacy agent → tests');
     expectD(edit('src/pages/HomePage.ts', 'h1', 'h2'), 'ask', 'main → pages');
     expectD(write('src/pages/HomePage.ts', 'x'), 'ask', 'main → overwrite existing page');
     expectD(write('src/pages/LoginPage.ts', 'export class LoginPage {}'), 'none', 'main → new page');
-    expectD(write('src/pages/LoginPage.ts', 'x', { agent: 'Code-reviewer' }), 'ask', 'legacy agent → new page');
+    expectD(write('src/pages/LoginPage.ts', 'x', { agent: 'code-reviewer' }), 'ask', 'legacy agent → new page');
     expectD(write('.claude/settings.json', '{}'), 'none', 'main → .claude (interactive)');
   });
   test('headless (dontAsk or PIPELINE_HEADLESS=1): every ask becomes deny', () => {

@@ -31,7 +31,7 @@
 //     B4  Any change in src/pages/, also new files (A1's ASK becomes DENY)             → DENY
 //     B5  File outside the project                                                     → DENY
 //
-//   C. Other subagents (Code-reviewer, test-reviewer, ...)
+//   C. Other subagents (code-reviewer, test-reviewer, ...)
 //     C1  Protected file                                                               → DENY
 //     C2  File in src/pages/                                                           → ASK
 //     C3  File outside the project                                                     → DENY

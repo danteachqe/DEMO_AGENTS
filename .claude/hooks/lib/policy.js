@@ -5,7 +5,7 @@
 // THE IDEA IN ONE SENTENCE
 //   No agent may touch the framework's settings; each agent of the unattended pipeline may touch
 //   only its own files, and among them only the test-runner has a shell, just to run Playwright.
-//   (Other subagents, like Code-reviewer, follow the lighter rules in pre-edit.js, part C.)
+//   (Other subagents, like code-reviewer, follow the lighter rules in pre-edit.js, part C.)
 //
 // THE RULES
 //   1. Protected files — no agent may ever change them (and no headless run):
