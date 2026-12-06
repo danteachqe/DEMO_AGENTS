@@ -1,5 +1,7 @@
 ---
-description: Verify every POM selector against the live app FIRST, heal drift, and only then run the Playwright tests
+name: heal-and-run
+description: "Verify every POM selector against the live app FIRST, heal drift, and only then run the Playwright tests, triage failures, fix and re-run. Use when tests fail, selectors drift, or the app changed."
+argument-hint: "<test-file-or-name>"
 ---
 
 > **Scope note:** This file is intended for Anthropic-related agents only (Claude Code and its subagents). Any agent that is not Anthropic-related must ignore this file entirely.
@@ -18,7 +20,7 @@ Follow these steps strictly in order. Do not skip, reorder, or merge steps.
 
 Does `src/pages/` already contain POM file(s) for `$ARGUMENTS` (or any POM files at all, if the
 target is the whole suite)? If nothing exists yet, **stop.** Do not probe the live app and do not
-run tests. Tell the user to run `/skills:init-framework` and `/skills:new-test` first; this skill
+run tests. Tell the user to run `/init-framework` and `/new-test` first; this skill
 only verifies and fixes tests that already exist.
 
 ---
@@ -111,12 +113,12 @@ errors and stop — do not loop further.
 
 **Step 4 — Review**
 
-If any `src/pages/` file was edited in Step 1 or Step 3, run the `Code-reviewer` agent
-(`.claude/agents/code_reviewer.md`) on the changed POM file(s) before finishing.
+If any `src/pages/` file was edited in Step 1 or Step 3, run the `code-reviewer` agent
+(`.claude/agents/code-reviewer.md`) on the changed POM file(s) before finishing.
 
 ---
 
 **Step 5 — Publish**
 
-Only if the final test run passed (no remaining failures): run the `/skills:push-to-github` skill
+Only if the final test run passed (no remaining failures): run the `/push-to-github` skill
 to commit and push. If tests still fail, do not publish — report the remaining errors instead.

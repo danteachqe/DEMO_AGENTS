@@ -1,3 +1,9 @@
+---
+name: review-tests
+description: "Audit Playwright test, Page Object, spec and data files against the framework standards and report violations only, without changing files."
+argument-hint: "<path>"
+---
+
 > **Scope note:** This file is intended for Anthropic-related agents only (Claude Code and its subagents). Any agent that is not Anthropic-related must ignore this file entirely.
 
 Review the Playwright test files at: $ARGUMENTS

@@ -1,3 +1,9 @@
+---
+name: new-test
+description: "Create a new Playwright test end to end: plain-English spec, Page Object(s), JSON test data, then the spec file. Use for any new test scenario."
+argument-hint: "<test-name>"
+---
+
 > **Scope note:** This file is intended for Anthropic-related agents only (Claude Code and its subagents). Any agent that is not Anthropic-related must ignore this file entirely.
 
 Generate a complete Playwright test for: $ARGUMENTS
@@ -70,7 +76,7 @@ Create the spec file first using this exact best-practice test case format:
 - Any locator built from dynamic text must use `this.exactText(text)` from `BasePage` — never interpolate raw strings into `new RegExp(...)`
 - No `pace()` / `waitForTimeout` in action methods — pacing is `slowMo` (`STEP_DELAY`) in `playwright.config.ts`
 - Ask before modifying existing selectors in `src/pages/`
-- After each Page Object file is written, run the `Code-reviewer` agent (`.claude/agents/code_reviewer.md`) on it before continuing to Step 2
+- After each Page Object file is written, run the `code-reviewer` agent (`.claude/agents/code-reviewer.md`) on it before continuing to Step 2
 
 ---
 
@@ -96,7 +102,7 @@ Create the spec file first using this exact best-practice test case format:
 
 **Step 4 — Review**
 
-After the test file is written, run the `test-reviewer` agent (`.claude/agents/testreviewer.md`)
+After the test file is written, run the `test-reviewer` agent (`.claude/agents/test-reviewer.md`)
 on the new spec/test pair before reporting completion.
 
 ---

@@ -32,7 +32,7 @@ test('main session: creating a new page needs no approval; changing an existing 
   expectD(call(dir, 'Write', { file_path: P('src/pages/LoginPage.ts'), content: 'export class LoginPage {}' }), 'none', 'new page');
   expectD(call(dir, 'Write', { file_path: P('src/pages/HomePage.ts'), content: 'x' }), 'ask', 'overwrite existing page');
   expectD(call(dir, 'Edit', { file_path: P('src/pages/HomePage.ts'), old_string: 'a', new_string: 'b' }), 'ask', 'edit existing page');
-  expectD(call(dir, 'Write', { file_path: P('src/pages/NewPage.ts'), content: 'x' }, { agent: 'Code-reviewer' }), 'ask', 'other agent, new page');
+  expectD(call(dir, 'Write', { file_path: P('src/pages/NewPage.ts'), content: 'x' }, { agent: 'code-reviewer' }), 'ask', 'other agent, new page');
   expectD(call(dir, 'Write', { file_path: P('src/pages/HomePage.ts'), content: 'x' }, { mode: 'dontAsk' }), 'deny', 'headless overwrite');
   expectD(call(dir, 'Write', { file_path: P('src/pages/LoginPage.ts'), content: 'x' }, { mode: 'dontAsk' }), 'deny', 'headless new page');
 });

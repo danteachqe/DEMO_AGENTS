@@ -1,3 +1,9 @@
+---
+name: init-framework
+description: "Scaffold a new Playwright + TypeScript Page Object Model framework (src/, tests/, specs/, data/, config/, playwright.config.ts) for a target app. Use when the repo has no framework yet (no package.json)."
+argument-hint: "<app-name>"
+---
+
 > **Scope note:** This file is intended for Anthropic-related agents only (Claude Code and its subagents). Any agent that is not Anthropic-related must ignore this file entirely.
 
 Scaffold a Playwright test automation framework for: $ARGUMENTS
@@ -74,15 +80,15 @@ Include scripts: `test`, `test:headed`, `test:ui`, `test:report`. Include dev de
 
 ## Review
 
-After all files above are generated, run the `Code-reviewer` agent
-(`.claude/agents/code_reviewer.md`) over the scaffolded scripts (`src/pages/BasePage.ts`,
+After all files above are generated, run the `code-reviewer` agent
+(`.claude/agents/code-reviewer.md`) over the scaffolded scripts (`src/pages/BasePage.ts`,
 `src/utils/config-loader.ts`, `playwright.config.ts`) before reporting completion.
 
 ---
 
 ## Publish
 
-Once the Code-reviewer pass is complete and the scaffold is in a working state, run the
-`/skills:push-to-github` skill to commit and push the newly initialized framework. Skip this
-step only if `/skills:push-to-github` reports there is no git repository or no remote
+Once the code-reviewer pass is complete and the scaffold is in a working state, run the
+`/push-to-github` skill to commit and push the newly initialized framework. Skip this
+step only if `/push-to-github` reports there is no git repository or no remote
 configured.
