@@ -1,0 +1,34 @@
+{
+  "homeHeading": "Welcome to the Simple Travel Agency!",
+  "departureCity": "Boston",
+  "destinationCity": "London",
+  "reserveHeading": "Flights from Boston to London:",
+  "flight": {
+    "flightNumber": "43",
+    "airline": "Virgin America",
+    "price": "$472.56"
+  },
+  "purchaseTitle": "BlazeDemo Purchase",
+  "passenger": {
+    "name": "Jane Tester",
+    "address": "123 Test Street",
+    "city": "Boston",
+    "state": "MA",
+    "zipCode": "02101"
+  },
+  "card": {
+    "type": "visa",
+    "number": "4111111111111111",
+    "month": "12",
+    "year": "2030",
+    "nameOnCard": "Jane Tester"
+  },
+  "rememberMe": false,
+  "confirmation": {
+    "title": "BlazeDemo Confirmation",
+    "heading": "Thank you for your purchase today!",
+    "statusLabel": "Status",
+    "status": "PendingCapture",
+    "idLabel": "Id"
+  }
+}
