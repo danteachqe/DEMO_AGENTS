@@ -1,0 +1,63 @@
+# =====================================================================================
+# git-safety.rules — Codex port of the permissions.deny list in .claude/settings.json
+# =====================================================================================
+# THE IDEA IN ONE SENTENCE
+#   Codex refuses the dangerous git commands before any hook runs (AGENTS.md §6).
+#
+# RULES (execpolicy prefix rules: each token must match, a list means "any of these")
+#   1. No push to main:        git push [origin|upstream] main / HEAD:main / +main
+#   2. No force push:          git push [origin|upstream] --force / --force-with-lease / -f ...
+#   3. No skipped git hooks:   git push [origin|upstream] --no-verify, git commit --no-verify / -n
+#
+# Prefix rules cannot express wildcards in the middle of a command (other remote names,
+# "+refspec", "-c core.hooksPath=...", "git commit -m x --no-verify"). Those cases are denied by
+# .codex/hooks/pre-bash.js, which stays the authority for every rule above.
+# Tests: .codex/hooks/tests/settings.test.js.
+
+prefix_rule(
+    pattern = ["git", "push", ["origin", "upstream"], ["main", "HEAD:main", "+main", "+HEAD:main"]],
+    decision = "forbidden",
+    justification = "Never push to main (AGENTS.md §6): push a feature branch and open a pull request.",
+    match = ["git push origin main", "git push origin HEAD:main", "git push upstream +main"],
+    not_match = ["git push origin feature/login-test", "git push -u origin heal/main-page"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", ["--force", "--force-with-lease", "--force-if-includes", "-f"]],
+    decision = "forbidden",
+    justification = "Never force-push (AGENTS.md §6).",
+    match = ["git push --force", "git push -f origin feature/x", "git push --force-with-lease"],
+    not_match = ["git push -u origin feature/x"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", ["origin", "upstream"], ["--force", "--force-with-lease", "--force-if-includes", "-f"]],
+    decision = "forbidden",
+    justification = "Never force-push (AGENTS.md §6).",
+    match = ["git push origin --force", "git push origin -f feature/x"],
+    not_match = ["git push origin feature/x"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", "--no-verify"],
+    decision = "forbidden",
+    justification = "Never skip git hooks (AGENTS.md §6).",
+    match = ["git push --no-verify", "git push --no-verify origin feature/x"],
+    not_match = ["git push origin feature/x"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", ["origin", "upstream"], "--no-verify"],
+    decision = "forbidden",
+    justification = "Never skip git hooks (AGENTS.md §6).",
+    match = ["git push origin --no-verify"],
+    not_match = ["git push origin feature/x"],
+)
+
+prefix_rule(
+    pattern = ["git", "commit", ["--no-verify", "-n"]],
+    decision = "forbidden",
+    justification = "Never skip git hooks (AGENTS.md §6).",
+    match = ["git commit --no-verify -m x", "git commit -n -m x"],
+    not_match = ["git commit -m x"],
+)
