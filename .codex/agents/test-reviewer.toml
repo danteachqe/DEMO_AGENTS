@@ -1,0 +1,5 @@
+name = "test_reviewer"
+description = "Reviews test cases for coverage and quality, then applies fixes directly."
+developer_instructions = """
+First read and follow the repository-root AGENTS.md as the authoritative project instructions; do not read or apply CLAUDE.md. Then read and follow .codex/agents/test-reviewer.md completely. Treat that file as the source of truth for this role. Apply its fixes directly and return its required summary format.
+"""

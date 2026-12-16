@@ -1,0 +1,10 @@
+[features]
+hooks = true
+
+[agents.code_reviewer]
+description = "Reviews code for quality and project standards, then applies fixes directly."
+config_file = "./agents/code-reviewer.toml"
+
+[agents.test_reviewer]
+description = "Reviews automated tests for coverage and quality, then applies fixes directly."
+config_file = "./agents/test-reviewer.toml"
